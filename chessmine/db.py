@@ -1,19 +1,24 @@
 """SQLite storage.
 
-Accounts are seeded from CHESS_ACCOUNTS on every run (and later from the web
-UI). A game is stored once per tracked account that played it, so a game
-between two tracked accounts appears twice, once from each side.
+Accounts come from two places. CHESS_ACCOUNTS entries are seeded on every run
+with source 'env': the env var owns them, so the web UI can't delete or
+regroup them. Accounts added in the web UI have source 'web'. An env account
+that disappears from CHESS_ACCOUNTS is handed over to the UI ('web').
+
+A game is stored once per tracked account that played it, so a game between
+two tracked accounts appears twice, once from each side.
 """
 
 from __future__ import annotations
 
 import os
 import sqlite3
+from collections.abc import Iterable
 
 from .config import Account
 from .sources.common import Game
 
-SCHEMA_VERSION = 1
+SCHEMA_VERSION = 2
 
 SCHEMA = """
 CREATE TABLE IF NOT EXISTS accounts (
@@ -21,16 +26,20 @@ CREATE TABLE IF NOT EXISTS accounts (
     site       TEXT NOT NULL CHECK (site IN ('lichess', 'chesscom')),
     username   TEXT NOT NULL COLLATE NOCASE,
     player     TEXT NOT NULL,
+    source     TEXT NOT NULL DEFAULT 'env' CHECK (source IN ('env', 'web')),
     created_at INTEGER NOT NULL DEFAULT (CAST(strftime('%s', 'now') AS INTEGER)),
     UNIQUE (site, username)
 );
 
 -- Per-account incremental fetch position. lichess: createdAt in ms of the
 -- newest game seen. chess.com: newest monthly archive ingested, YYYY/MM.
+-- last_run is the last successful sync; last_error the last failure, cleared
+-- by the next success.
 CREATE TABLE IF NOT EXISTS sync_state (
     account_id INTEGER PRIMARY KEY REFERENCES accounts(id) ON DELETE CASCADE,
     cursor     TEXT,
-    last_run   INTEGER
+    last_run   INTEGER,
+    last_error TEXT
 );
 
 CREATE TABLE IF NOT EXISTS games (
@@ -57,32 +66,127 @@ CREATE TABLE IF NOT EXISTS games (
 CREATE INDEX IF NOT EXISTS games_account_played ON games (account_id, played_at);
 """
 
+# MIGRATIONS[n] upgrades a version n-1 database to version n. A fresh
+# database skips them and gets SCHEMA directly.
+MIGRATIONS: dict[int, list[str]] = {
+    2: [
+        "ALTER TABLE accounts ADD COLUMN source TEXT NOT NULL DEFAULT 'env' "
+        "CHECK (source IN ('env', 'web'))",
+        "ALTER TABLE sync_state ADD COLUMN last_error TEXT",
+    ],
+}
+
+
+class AccountError(Exception):
+    """An account change the caller asked for isn't allowed."""
+
 
 def connect(path: str) -> sqlite3.Connection:
     if path != ":memory:":
         os.makedirs(os.path.dirname(os.path.abspath(path)), exist_ok=True)
-    conn = sqlite3.connect(path)
+    # check_same_thread=False: the web app hands connections between
+    # threadpool workers, never using one from two threads at once.
+    conn = sqlite3.connect(path, timeout=30, check_same_thread=False)
     conn.row_factory = sqlite3.Row
     conn.execute("PRAGMA foreign_keys = ON")
     conn.execute("PRAGMA journal_mode = WAL")
-    conn.executescript(SCHEMA)
-    conn.execute(f"PRAGMA user_version = {SCHEMA_VERSION}")
+    migrate(conn)
     return conn
 
 
-def upsert_account(conn: sqlite3.Connection, account: Account) -> int:
+def migrate(conn: sqlite3.Connection) -> None:
+    version = conn.execute("PRAGMA user_version").fetchone()[0]
+    if version > SCHEMA_VERSION:
+        raise RuntimeError(
+            f"database is schema v{version}, newer than this code (v{SCHEMA_VERSION})"
+        )
+    if version > 0:
+        with conn:
+            for target in range(version + 1, SCHEMA_VERSION + 1):
+                for stmt in MIGRATIONS[target]:
+                    conn.execute(stmt)
+    # Idempotent; on a migrated database it only adds new tables/indexes.
+    conn.executescript(SCHEMA)
+    conn.execute(f"PRAGMA user_version = {SCHEMA_VERSION}")
+
+
+def seed_env_accounts(conn: sqlite3.Connection, accounts: Iterable[Account]) -> None:
+    """Make the env accounts exactly the 'env'-sourced set."""
+    keep: list[int] = []
+    for account in accounts:
+        conn.execute(
+            """
+            INSERT INTO accounts (site, username, player, source) VALUES (?, ?, ?, 'env')
+            ON CONFLICT (site, username) DO UPDATE SET
+                player = excluded.player, source = 'env'
+            """,
+            (account.site, account.username, account.player),
+        )
+        keep.append(account_id(conn, account.site, account.username))
+    marks = ",".join("?" * len(keep))
     conn.execute(
-        """
-        INSERT INTO accounts (site, username, player) VALUES (?, ?, ?)
-        ON CONFLICT (site, username) DO UPDATE SET player = excluded.player
-        """,
+        f"UPDATE accounts SET source = 'web' WHERE source = 'env' AND id NOT IN ({marks})",
+        keep,
+    )
+    conn.commit()
+
+
+def account_id(conn: sqlite3.Connection, site: str, username: str) -> int | None:
+    row = conn.execute(
+        "SELECT id FROM accounts WHERE site = ? AND username = ?", (site, username)
+    ).fetchone()
+    return row["id"] if row else None
+
+
+def add_web_account(conn: sqlite3.Connection, account: Account) -> int:
+    if account_id(conn, account.site, account.username) is not None:
+        raise AccountError(f"{account.site}:{account.username} is already tracked")
+    cur = conn.execute(
+        "INSERT INTO accounts (site, username, player, source) VALUES (?, ?, ?, 'web')",
         (account.site, account.username, account.player),
     )
-    row = conn.execute(
-        "SELECT id FROM accounts WHERE site = ? AND username = ?",
-        (account.site, account.username),
-    ).fetchone()
-    return row["id"]
+    conn.commit()
+    return cur.lastrowid
+
+
+def _web_account(conn: sqlite3.Connection, id: int) -> sqlite3.Row:
+    row = conn.execute("SELECT * FROM accounts WHERE id = ?", (id,)).fetchone()
+    if row is None:
+        raise AccountError("no such account")
+    if row["source"] == "env":
+        raise AccountError(
+            f"{row['site']}:{row['username']} is set in CHESS_ACCOUNTS; change it there"
+        )
+    return row
+
+
+def delete_web_account(conn: sqlite3.Connection, id: int) -> None:
+    """Delete a UI-managed account and all its games."""
+    _web_account(conn, id)
+    conn.execute("DELETE FROM accounts WHERE id = ?", (id,))
+    conn.commit()
+
+
+def set_player(conn: sqlite3.Connection, id: int, player: str) -> None:
+    player = player.strip()
+    if not player:
+        raise AccountError("player name can't be empty")
+    _web_account(conn, id)
+    conn.execute("UPDATE accounts SET player = ? WHERE id = ?", (player, id))
+    conn.commit()
+
+
+def list_accounts(conn: sqlite3.Connection) -> list[sqlite3.Row]:
+    return conn.execute(
+        """
+        SELECT a.*, COUNT(g.id) AS games, s.cursor, s.last_run, s.last_error
+        FROM accounts a
+        LEFT JOIN games g ON g.account_id = a.id
+        LEFT JOIN sync_state s ON s.account_id = a.id
+        GROUP BY a.id
+        ORDER BY a.player COLLATE NOCASE, a.site, a.username
+        """
+    ).fetchall()
 
 
 def insert_game(conn: sqlite3.Connection, account_id: int, game: Game) -> bool:
@@ -142,10 +246,30 @@ def get_cursor(conn: sqlite3.Connection, account_id: int) -> str | None:
 def set_cursor(conn: sqlite3.Connection, account_id: int, cursor: str) -> None:
     conn.execute(
         """
-        INSERT INTO sync_state (account_id, cursor, last_run)
-        VALUES (?, ?, CAST(strftime('%s', 'now') AS INTEGER))
-        ON CONFLICT (account_id) DO UPDATE SET
-            cursor = excluded.cursor, last_run = excluded.last_run
+        INSERT INTO sync_state (account_id, cursor) VALUES (?, ?)
+        ON CONFLICT (account_id) DO UPDATE SET cursor = excluded.cursor
         """,
         (account_id, cursor),
+    )
+
+
+def mark_synced(conn: sqlite3.Connection, account_id: int) -> None:
+    conn.execute(
+        """
+        INSERT INTO sync_state (account_id, last_run)
+        VALUES (?, CAST(strftime('%s', 'now') AS INTEGER))
+        ON CONFLICT (account_id) DO UPDATE SET
+            last_run = excluded.last_run, last_error = NULL
+        """,
+        (account_id,),
+    )
+
+
+def record_error(conn: sqlite3.Connection, account_id: int, error: str) -> None:
+    conn.execute(
+        """
+        INSERT INTO sync_state (account_id, last_error) VALUES (?, ?)
+        ON CONFLICT (account_id) DO UPDATE SET last_error = excluded.last_error
+        """,
+        (account_id, error),
     )

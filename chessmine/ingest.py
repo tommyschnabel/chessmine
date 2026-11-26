@@ -4,6 +4,8 @@ from __future__ import annotations
 
 import logging
 import sqlite3
+from collections.abc import Callable
+from dataclasses import dataclass, field
 
 import requests
 
@@ -21,9 +23,7 @@ COMMIT_EVERY = 200
 
 
 def seed_accounts(conn: sqlite3.Connection, cfg: Config) -> None:
-    for account in cfg.accounts:
-        db.upsert_account(conn, account)
-    conn.commit()
+    db.seed_env_accounts(conn, cfg.accounts)
 
 
 def sync_lichess(conn, session, cfg: Config, account: sqlite3.Row, **get_kwargs) -> int:
@@ -83,33 +83,51 @@ def sync_chesscom(conn, session, cfg: Config, account: sqlite3.Row, **get_kwargs
 SYNCERS = {"lichess": sync_lichess, "chesscom": sync_chesscom}
 
 
+@dataclass
+class Report:
+    added: dict[str, int] = field(default_factory=dict)  # label -> new games
+    errors: dict[str, str] = field(default_factory=dict)  # label -> message
+
+
 def sync_all(
     conn: sqlite3.Connection,
     session: requests.Session,
     cfg: Config,
     *,
     player: str | None = None,
+    account_ids: list[int] | None = None,
+    on_account: Callable[[str], None] | None = None,
     **get_kwargs,
-) -> dict[str, int]:
-    """Sync every account (optionally one player's). Returns new games per account.
+) -> Report:
+    """Sync every account, or one player's, or the given account ids.
 
-    One account failing (renamed, closed, site down) doesn't stop the rest.
+    One account failing (renamed, closed, site down) doesn't stop the rest;
+    its error is kept in sync_state for the web UI.
     """
     seed_accounts(conn, cfg)
-    query = "SELECT * FROM accounts"
-    args: tuple = ()
+    query, args = "SELECT * FROM accounts", []
     if player:
         query += " WHERE player = ?"
-        args = (player,)
-    results: dict[str, int] = {}
+        args.append(player)
+    elif account_ids is not None:
+        query += f" WHERE id IN ({','.join('?' * len(account_ids))})"
+        args.extend(account_ids)
+    report = Report()
     for account in conn.execute(query + " ORDER BY id", args).fetchall():
         label = f"{account['site']}:{account['username']}"
+        if on_account:
+            on_account(label)
         try:
             added = SYNCERS[account["site"]](conn, session, cfg, account, **get_kwargs)
         except requests.RequestException as exc:
             conn.rollback()
             log.error("%s: sync failed: %s", label, exc)
+            report.errors[label] = str(exc)
+            db.record_error(conn, account["id"], str(exc))
+            conn.commit()
             continue
+        db.mark_synced(conn, account["id"])
+        conn.commit()
         log.info("%s: %d new games", label, added)
-        results[label] = added
-    return results
+        report.added[label] = added
+    return report

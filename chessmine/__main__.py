@@ -32,17 +32,12 @@ def main(argv: list[str] | None = None) -> int:
         ingest.sync_all(conn, new_session(), cfg, player=args.player)
     elif args.command == "accounts":
         ingest.seed_accounts(conn, cfg)
-        rows = conn.execute(
-            """
-            SELECT a.player, a.site, a.username, COUNT(g.id) AS games, s.cursor
-            FROM accounts a
-            LEFT JOIN games g ON g.account_id = a.id
-            LEFT JOIN sync_state s ON s.account_id = a.id
-            GROUP BY a.id ORDER BY a.player, a.site, a.username
-            """
-        ).fetchall()
-        for r in rows:
-            print(f"{r['player']:<16} {r['site']:<9} {r['username']:<24} {r['games']:>6} games")
+        for r in db.list_accounts(conn):
+            status = f"error: {r['last_error']}" if r["last_error"] else ""
+            print(
+                f"{r['player']:<16} {r['site']:<9} {r['username']:<24} "
+                f"{r['games']:>6} games  [{r['source']}] {status}"
+            )
     return 0
 
 

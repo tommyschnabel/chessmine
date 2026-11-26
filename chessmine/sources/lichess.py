@@ -10,6 +10,7 @@ import requests
 from .common import Game, get
 
 EXPORT_URL = "https://lichess.org/api/games/user/{username}"
+USER_URL = "https://lichess.org/api/user/{username}"
 
 # Listing every standard perf type excludes variants (chess960, atomic, ...)
 # server-side; parse_game also drops them in case one slips through.
@@ -62,6 +63,20 @@ def fetch_games(
         for line in resp.iter_lines():
             if line:
                 yield json.loads(line)
+
+
+def lookup_user(session: requests.Session, username: str, **get_kwargs) -> str | None:
+    """Canonical username, or None if the account doesn't exist or is closed."""
+    try:
+        resp = get(session, USER_URL.format(username=username), **get_kwargs)
+    except requests.HTTPError as exc:
+        if exc.response is not None and exc.response.status_code == 404:
+            return None
+        raise
+    data = resp.json()
+    if data.get("disabled"):
+        return None
+    return data.get("username") or username
 
 
 def _player_name(side: dict) -> str | None:

@@ -1,0 +1,99 @@
+import sqlite3
+
+import pytest
+
+from chessmine import db
+from chessmine.config import Account
+
+# The v1 schema as first released, for the migration test.
+V1_SCHEMA = """
+CREATE TABLE accounts (
+    id INTEGER PRIMARY KEY,
+    site TEXT NOT NULL CHECK (site IN ('lichess', 'chesscom')),
+    username TEXT NOT NULL COLLATE NOCASE,
+    player TEXT NOT NULL,
+    created_at INTEGER NOT NULL DEFAULT (CAST(strftime('%s', 'now') AS INTEGER)),
+    UNIQUE (site, username)
+);
+CREATE TABLE sync_state (
+    account_id INTEGER PRIMARY KEY REFERENCES accounts(id) ON DELETE CASCADE,
+    cursor TEXT,
+    last_run INTEGER
+);
+PRAGMA user_version = 1;
+"""
+
+
+@pytest.fixture
+def conn():
+    return db.connect(":memory:")
+
+
+def test_migrates_v1_database(tmp_path):
+    path = str(tmp_path / "v1.db")
+    old = sqlite3.connect(path)
+    old.executescript(V1_SCHEMA)
+    old.execute("INSERT INTO accounts (site, username, player) VALUES ('lichess', 'a', 'a')")
+    old.execute("INSERT INTO sync_state (account_id, cursor) VALUES (1, '5')")
+    old.commit()
+    old.close()
+
+    conn = db.connect(path)
+    assert conn.execute("PRAGMA user_version").fetchone()[0] == db.SCHEMA_VERSION
+    row = db.list_accounts(conn)[0]
+    assert (row["username"], row["source"], row["cursor"], row["last_error"]) == (
+        "a", "env", "5", None,
+    )
+    assert conn.execute("SELECT name FROM sqlite_master WHERE name = 'games'").fetchone()
+
+
+def test_refuses_newer_database(tmp_path):
+    path = str(tmp_path / "new.db")
+    sqlite3.connect(path).execute("PRAGMA user_version = 99")
+    with pytest.raises(RuntimeError):
+        db.connect(path)
+
+
+def test_env_seeding_owns_env_accounts_and_hands_off_removed(conn):
+    db.seed_env_accounts(conn, [Account("lichess", "a", "p"), Account("chesscom", "b", "p")])
+    web_id = db.add_web_account(conn, Account("lichess", "w", "w"))
+    db.seed_env_accounts(conn, [Account("lichess", "A", "q")])
+    rows = {(r["site"], r["username"]): (r["player"], r["source"]) for r in db.list_accounts(conn)}
+    assert rows == {
+        ("lichess", "a"): ("q", "env"),
+        ("chesscom", "b"): ("p", "web"),  # dropped from env, now the UI's
+        ("lichess", "w"): ("w", "web"),
+    }
+    db.seed_env_accounts(conn, [])
+    assert {r["source"] for r in db.list_accounts(conn)} == {"web"}
+    assert db.account_id(conn, "lichess", "W") == web_id
+
+
+def test_add_web_account_rejects_duplicates_case_insensitively(conn):
+    db.add_web_account(conn, Account("lichess", "AliceChess", "carol"))
+    with pytest.raises(db.AccountError):
+        db.add_web_account(conn, Account("lichess", "alicechess", "x"))
+    db.add_web_account(conn, Account("chesscom", "AliceChess", "carol"))  # other site is fine
+
+
+def test_env_accounts_are_read_only(conn):
+    db.seed_env_accounts(conn, [Account("lichess", "a", "a")])
+    id = db.account_id(conn, "lichess", "a")
+    with pytest.raises(db.AccountError, match="CHESS_ACCOUNTS"):
+        db.delete_web_account(conn, id)
+    with pytest.raises(db.AccountError):
+        db.set_player(conn, id, "other")
+
+
+def test_web_account_regroup_and_delete_cascades(conn):
+    id = db.add_web_account(conn, Account("lichess", "w", "w"))
+    db.set_player(conn, id, "  carol ")
+    assert db.list_accounts(conn)[0]["player"] == "carol"
+    with pytest.raises(db.AccountError):
+        db.set_player(conn, id, " ")
+    db.set_cursor(conn, id, "1")
+    db.delete_web_account(conn, id)
+    assert db.list_accounts(conn) == []
+    assert conn.execute("SELECT COUNT(*) FROM sync_state").fetchone()[0] == 0
+    with pytest.raises(db.AccountError):
+        db.delete_web_account(conn, id)

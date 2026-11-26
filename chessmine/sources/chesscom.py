@@ -13,6 +13,8 @@ import requests
 from .common import Game, get, pgn_headers
 
 ARCHIVES_URL = "https://api.chess.com/pub/player/{username}/games/archives"
+# Lowercase only: mixed-case usernames 404 on the published-data API.
+PLAYER_URL = "https://api.chess.com/pub/player/{username}"
 
 # Per-side "result" codes. "win" is a win; these are draws; everything else
 # (checkmated, resigned, timeout, abandoned, lose, ...) is a loss.
@@ -24,6 +26,23 @@ DRAW_RESULTS = {
     "50move",
     "timevsinsufficient",
 }
+
+
+def lookup_user(session: requests.Session, username: str, **get_kwargs) -> str | None:
+    """Display-case username (from the profile URL), or None if it doesn't exist."""
+    try:
+        resp = get(session, PLAYER_URL.format(username=username.lower()), **get_kwargs)
+    except requests.HTTPError as exc:
+        if exc.response is not None and exc.response.status_code in (404, 410):
+            return None
+        raise
+    data = resp.json()
+    if data.get("status", "").startswith("closed"):
+        return None
+    profile = data.get("url") or ""
+    if "/member/" in profile:
+        return profile.rstrip("/").rsplit("/", 1)[-1]
+    return data.get("username") or username
 
 
 def fetch_archive_urls(session: requests.Session, username: str, **get_kwargs) -> list[str]:

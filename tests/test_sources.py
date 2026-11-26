@@ -157,3 +157,40 @@ def test_get_does_not_retry_404():
     with pytest.raises(requests.HTTPError):
         get(session, "missing", sleep=lambda _: None)
     assert len(session.calls) == 1
+
+
+# --- username lookup ---------------------------------------------------------
+
+
+def test_lichess_lookup_returns_canonical_case():
+    url = lichess.USER_URL.format(username="alicechess")
+    session = FakeSession({url: FakeResponse(body={"id": "alicechess", "username": "AliceChess"})})
+    assert lichess.lookup_user(session, "alicechess") == "AliceChess"
+
+
+def test_lichess_lookup_missing_or_closed():
+    assert lichess.lookup_user(FakeSession({}), "nobody") is None
+    url = lichess.USER_URL.format(username="closed")
+    session = FakeSession({url: FakeResponse(body={"id": "closed", "disabled": True})})
+    assert lichess.lookup_user(session, "closed") is None
+
+
+def test_lichess_lookup_server_error_raises():
+    url = lichess.USER_URL.format(username="x")
+    with pytest.raises(requests.HTTPError):
+        lichess.lookup_user(FakeSession({url: FakeResponse(500)}), "x", max_tries=1)
+
+
+def test_chesscom_lookup_uses_lowercase_url_and_profile_case():
+    url = chesscom.PLAYER_URL.format(username="bobplays1")
+    body = {"username": "bobplays1",
+            "url": "https://www.chess.com/member/BobPlays1", "status": "premium"}
+    session = FakeSession({url: FakeResponse(body=body)})
+    assert chesscom.lookup_user(session, "BOBPLAYS1") == "BobPlays1"
+
+
+def test_chesscom_lookup_missing_or_closed():
+    assert chesscom.lookup_user(FakeSession({}), "nobody") is None
+    url = chesscom.PLAYER_URL.format(username="gone")
+    body = {"username": "gone", "status": "closed:fair_play_violations"}
+    assert chesscom.lookup_user(FakeSession({url: FakeResponse(body=body)}), "gone") is None
