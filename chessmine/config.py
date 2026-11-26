@@ -16,6 +16,12 @@ LICHESS_TOKEN    Optional fallback token for lichess accounts that have no
                  entry in LICHESS_TOKENS.
 
 CHESS_DB_PATH    SQLite database path (default ``data/chess.db``).
+
+STOCKFISH_PATH   Stockfish binary (default ``stockfish`` on PATH).
+ANALYSIS_DEPTH   Search depth per position (default 16). Changing it
+                 re-analyses every game, since results would differ.
+ANALYSIS_WORKERS Engine processes run in parallel (default: half the CPUs).
+ANALYSIS_HASH_MB Hash table per engine process in MB (default 64).
 """
 
 from __future__ import annotations
@@ -82,12 +88,29 @@ def parse_tokens(raw: str) -> dict[str, str]:
     return tokens
 
 
+def _int(env: Mapping[str, str], name: str, default: int, minimum: int = 1) -> int:
+    raw = env.get(name)
+    if not raw:
+        return default
+    try:
+        value = int(raw)
+    except ValueError:
+        raise ValueError(f"{name} must be an integer, got {raw!r}") from None
+    if value < minimum:
+        raise ValueError(f"{name} must be at least {minimum}")
+    return value
+
+
 @dataclass
 class Config:
     db_path: str = "data/chess.db"
     accounts: list[Account] = field(default_factory=list)
     lichess_tokens: dict[str, str] = field(default_factory=dict)
     default_lichess_token: str | None = None
+    stockfish_path: str = "stockfish"
+    analysis_depth: int = 16
+    analysis_workers: int = max(1, (os.cpu_count() or 2) // 2)
+    analysis_hash_mb: int = 64
 
     def lichess_token_for(self, username: str) -> str | None:
         return self.lichess_tokens.get(username.lower(), self.default_lichess_token)
@@ -99,4 +122,8 @@ def load(env: Mapping[str, str] = os.environ) -> Config:
         accounts=parse_accounts(env.get("CHESS_ACCOUNTS", "")),
         lichess_tokens=parse_tokens(env.get("LICHESS_TOKENS", "")),
         default_lichess_token=env.get("LICHESS_TOKEN") or None,
+        stockfish_path=env.get("STOCKFISH_PATH") or "stockfish",
+        analysis_depth=_int(env, "ANALYSIS_DEPTH", 16),
+        analysis_workers=_int(env, "ANALYSIS_WORKERS", max(1, (os.cpu_count() or 2) // 2)),
+        analysis_hash_mb=_int(env, "ANALYSIS_HASH_MB", 64),
     )

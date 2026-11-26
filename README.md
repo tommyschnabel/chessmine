@@ -5,8 +5,8 @@ and finds the mistakes you make **repeatedly**: the same bad move in the same
 position, weak opening lines, and recurring tactical blind spots. Tracks any
 number of accounts on both sites, grouped into players.
 
-See [PLAN.md](PLAN.md) for the design and milestones. Status: ingest and the
-accounts web page are done.
+See [PLAN.md](PLAN.md) for the design and milestones. Status: ingest, the
+accounts web page and engine analysis are done.
 
 ## Configuration
 
@@ -18,6 +18,10 @@ All configuration is environment variables; see [.env.example](.env.example).
 | `LICHESS_TOKENS` | Optional `username:token` pairs, one lichess personal API token per account. |
 | `LICHESS_TOKEN` | Optional fallback token for lichess accounts without their own. |
 | `CHESS_DB_PATH` | SQLite path, default `data/chess.db`. |
+| `STOCKFISH_PATH` | Stockfish binary, default `stockfish` on PATH (the image bundles Stockfish 19). |
+| `ANALYSIS_DEPTH` | Search depth, default 16. Changing it re-analyses every game. |
+| `ANALYSIS_WORKERS` | Parallel engine processes, default half the CPUs. |
+| `ANALYSIS_HASH_MB` | Hash per engine process, default 64. |
 
 Tokens need no scopes for game export. Create one at
 <https://lichess.org/account/oauth/token>.
@@ -31,6 +35,9 @@ set -a; . ./.env; set +a
 
 python -m chessmine ingest              # all accounts, incremental
 python -m chessmine ingest --player me  # one player's accounts
+python -m chessmine analyze             # Stockfish over games not yet analysed
+python -m chessmine analyze --limit 50  # newest 50 pending games only
+python -m chessmine validate            # our judgements vs lichess's
 python -m chessmine accounts            # list accounts + game counts
 python -m chessmine web                 # web UI on http://127.0.0.1:8000
 python -m pytest
@@ -39,6 +46,22 @@ python -m pytest
 The first sync of a big account takes a while (lichess streams faster with
 a token). Progress is
 committed as it goes, so an interrupted sync resumes where it stopped.
+
+## Analysis
+
+Each game is analysed once. `analyze` skips every game already analysed
+under the current settings, so it is cheap to run after every sync. A game is
+only re-analysed when the analysis logic changes:
+
+- `EVAL_LOGIC_VERSION` in `chessmine/analysis.py`, or `ANALYSIS_DEPTH`,
+  changes engine output. Bumping either re-runs the engine on every game.
+- `CLASSIFY_VERSION` changes only how stored evals are judged. Bumping it
+  re-judges the stored moves without running the engine.
+
+Engine evals are cached per position, so opening positions you reach in
+hundreds of games are searched once. Runs are newest-first and resumable,
+and a lock file prevents two concurrent runs. Judgements use lichess's
+formulas and thresholds; see [PLAN.md](PLAN.md#analysis-milestone-2).
 
 ## Web UI
 

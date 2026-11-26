@@ -18,7 +18,7 @@ from collections.abc import Iterable
 from .config import Account
 from .sources.common import Game
 
-SCHEMA_VERSION = 2
+SCHEMA_VERSION = 3
 
 SCHEMA = """
 CREATE TABLE IF NOT EXISTS accounts (
@@ -64,6 +64,62 @@ CREATE TABLE IF NOT EXISTS games (
 );
 
 CREATE INDEX IF NOT EXISTS games_account_played ON games (account_id, played_at);
+
+-- Engine eval cache, shared by every game that reaches a position.
+-- fen_key is the FEN without move counters. eval_key identifies the analysis
+-- settings (see analysis.analysis_key). cp/mate are from White's side; a
+-- terminal checkmate is stored as mate 0 with cp +-1000 for the winner.
+CREATE TABLE IF NOT EXISTS positions (
+    fen_key  TEXT NOT NULL,
+    eval_key TEXT NOT NULL,
+    cp       INTEGER,
+    mate     INTEGER,
+    best_uci TEXT,
+    pv       TEXT,
+    PRIMARY KEY (fen_key, eval_key)
+) WITHOUT ROWID;
+
+-- One row per analysed game. A game is re-analysed only when eval_key no
+-- longer matches the current settings, and reclassified (no engine run) when
+-- classify_version is stale.
+CREATE TABLE IF NOT EXISTS game_analysis (
+    game_id          INTEGER PRIMARY KEY REFERENCES games(id) ON DELETE CASCADE,
+    eval_key         TEXT NOT NULL,
+    classify_version INTEGER NOT NULL,
+    engine           TEXT,
+    analyzed_at      INTEGER NOT NULL,
+    own_moves        INTEGER NOT NULL,
+    accuracy         REAL,              -- mean per-move accuracy, lichess formula
+    inaccuracies     INTEGER NOT NULL,
+    mistakes         INTEGER NOT NULL,
+    blunders         INTEGER NOT NULL,
+    pgn_error        TEXT               -- set if the PGN couldn't be read to the end
+);
+
+-- The tracked side's moves. All evals are from the mover's side: cp clamped
+-- to +-1000, mate_* is +1 (mover has a forced mate), -1 (mover is getting
+-- mated) or 0.
+CREATE TABLE IF NOT EXISTS moves (
+    game_id     INTEGER NOT NULL REFERENCES games(id) ON DELETE CASCADE,
+    ply         INTEGER NOT NULL,       -- half-moves played before this move
+    fen_key     TEXT NOT NULL,          -- position the move was played in
+    move_uci    TEXT NOT NULL,
+    move_san    TEXT NOT NULL,
+    best_uci    TEXT,
+    best_san    TEXT,
+    cp_before   INTEGER NOT NULL,
+    mate_before INTEGER NOT NULL,
+    cp_after    INTEGER NOT NULL,
+    mate_after  INTEGER NOT NULL,
+    win_before  REAL NOT NULL,
+    win_after   REAL NOT NULL,
+    accuracy    REAL NOT NULL,
+    class       TEXT CHECK (class IN ('inaccuracy', 'mistake', 'blunder')),
+    clock       REAL,                   -- seconds left after the move
+    PRIMARY KEY (game_id, ply)
+);
+
+CREATE INDEX IF NOT EXISTS moves_fen ON moves (fen_key, move_uci);
 """
 
 # MIGRATIONS[n] upgrades a version n-1 database to version n. A fresh
@@ -74,6 +130,7 @@ MIGRATIONS: dict[int, list[str]] = {
         "CHECK (source IN ('env', 'web'))",
         "ALTER TABLE sync_state ADD COLUMN last_error TEXT",
     ],
+    3: [],  # new tables only; SCHEMA creates them
 }
 
 

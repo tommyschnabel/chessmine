@@ -1,4 +1,4 @@
-"""CLI: python -m chessmine {ingest,accounts,web}"""
+"""CLI: python -m chessmine {ingest,analyze,validate,accounts,web}"""
 
 from __future__ import annotations
 
@@ -6,7 +6,7 @@ import argparse
 import logging
 import sys
 
-from . import config, db, ingest
+from . import analysis, config, db, ingest
 from .sources.common import new_session
 
 
@@ -16,6 +16,13 @@ def main(argv: list[str] | None = None) -> int:
 
     p_ingest = sub.add_parser("ingest", help="fetch new games for tracked accounts")
     p_ingest.add_argument("--player", help="only this player's accounts")
+
+    p_an = sub.add_parser("analyze", help="run Stockfish over games not yet analysed")
+    p_an.add_argument("--player", help="only this player's games")
+    p_an.add_argument("--limit", type=int, help="at most this many games (newest first)")
+    p_an.add_argument("--workers", type=int, help="engine processes (default ANALYSIS_WORKERS)")
+
+    sub.add_parser("validate", help="compare our judgements with lichess's own analysis")
 
     sub.add_parser("accounts", help="list tracked accounts and game counts")
 
@@ -42,6 +49,10 @@ def main(argv: list[str] | None = None) -> int:
             print("no accounts: set CHESS_ACCOUNTS", file=sys.stderr)
             return 2
         ingest.sync_all(conn, new_session(), cfg, player=args.player)
+    elif args.command == "analyze":
+        return run_analyze(cfg, conn, args)
+    elif args.command == "validate":
+        return run_validate(cfg, conn)
     elif args.command == "accounts":
         ingest.seed_accounts(conn, cfg)
         for r in db.list_accounts(conn):
@@ -50,6 +61,65 @@ def main(argv: list[str] | None = None) -> int:
                 f"{r['player']:<16} {r['site']:<9} {r['username']:<24} "
                 f"{r['games']:>6} games  [{r['source']}] {status}"
             )
+    return 0
+
+
+def run_analyze(cfg: config.Config, conn, args) -> int:
+    log = logging.getLogger("chessmine.analyze")
+    started = [0.0]
+
+    def progress(done: int, total: int) -> None:
+        import time
+
+        if not started[0]:
+            started[0] = time.monotonic()
+        if done % 25 == 0 or done == total:
+            rate = done / max(time.monotonic() - started[0], 1e-9)
+            eta = (total - done) / rate / 60 if rate else 0
+            log.info("%d/%d games (%.1f/s, ~%.0f min left)", done, total, rate, eta)
+
+    try:
+        with analysis.analysis_lock(cfg.db_path):
+            report = analysis.analyze(
+                conn,
+                cfg.db_path,
+                depth=cfg.analysis_depth,
+                evaluator_factory=lambda: analysis.StockfishEvaluator(
+                    cfg.stockfish_path, cfg.analysis_depth, cfg.analysis_hash_mb
+                ),
+                workers=args.workers or cfg.analysis_workers,
+                player=args.player,
+                limit=args.limit,
+                progress=progress,
+            )
+    except analysis.AnalysisRunning as exc:
+        print(exc, file=sys.stderr)
+        return 1
+    log.info(
+        "analysed %d games (%d failed), reclassified %d, %d positions searched, %.0fs",
+        report.analyzed, report.failed, report.reclassified,
+        report.positions_searched, report.seconds,
+    )
+    return 1 if report.failed else 0
+
+
+def run_validate(cfg: config.Config, conn) -> int:
+    counts = analysis.validate(conn, analysis.analysis_key(cfg.analysis_depth))
+    if not counts:
+        print("no analysed games that lichess also analysed")
+        return 1
+    labels = ["-", "inaccuracy", "mistake", "blunder"]
+    print(f"{'lichess/ours':<16}" + "".join(f"{l:>12}" for l in labels))
+    for theirs in labels:
+        print(f"{theirs:<16}" + "".join(f"{counts.get((theirs, ours), 0):>12}" for ours in labels))
+    total = sum(counts.values())
+    agree = sum(n for (a, b), n in counts.items() if a == b)
+    print(f"\nexact agreement {agree}/{total} ({100 * agree / total:.1f}%)")
+    for label in labels[1:]:
+        theirs_n = sum(n for (a, _), n in counts.items() if a == label)
+        ours_n = sum(n for (_, b), n in counts.items() if b == label)
+        both = counts.get((label, label), 0)
+        print(f"{label:<11} lichess {theirs_n:>5}  ours {ours_n:>5}  both {both:>5}")
     return 0
 
 
