@@ -104,23 +104,33 @@ def run_analyze(cfg: config.Config, conn, args) -> int:
 
 
 def run_validate(cfg: config.Config, conn) -> int:
-    counts = analysis.validate(conn, analysis.analysis_key(cfg.analysis_depth))
-    if not counts:
+    fetched = ingest.backfill_lichess_judgements(conn, new_session(), cfg)
+    if fetched:
+        print(f"fetched lichess judgements for {fetched} games")
+    v = analysis.validate(conn, analysis.analysis_key(cfg.analysis_depth))
+    if not v.games:
         print("no analysed games that lichess also analysed")
         return 1
+    print(f"{v.games} games lichess analysed\n")
+    print_confusion("RULES: our classifier on lichess's evals vs lichess's judgements", v.rules)
+    print_confusion("ENGINE: our full analysis vs lichess's judgements", v.engine)
+    return 0
+
+
+def print_confusion(title: str, counts: dict) -> None:
     labels = ["-", "inaccuracy", "mistake", "blunder"]
-    print(f"{'lichess/ours':<16}" + "".join(f"{l:>12}" for l in labels))
+    print(title)
+    print(f"  {'lichess/ours':<14}" + "".join(f"{l:>12}" for l in labels))
     for theirs in labels:
-        print(f"{theirs:<16}" + "".join(f"{counts.get((theirs, ours), 0):>12}" for ours in labels))
+        print(f"  {theirs:<14}" + "".join(f"{counts.get((theirs, o), 0):>12}" for o in labels))
     total = sum(counts.values())
     agree = sum(n for (a, b), n in counts.items() if a == b)
-    print(f"\nexact agreement {agree}/{total} ({100 * agree / total:.1f}%)")
+    print(f"  exact agreement {agree}/{total} ({100 * agree / max(total, 1):.1f}%)")
     for label in labels[1:]:
         theirs_n = sum(n for (a, _), n in counts.items() if a == label)
         ours_n = sum(n for (_, b), n in counts.items() if b == label)
-        both = counts.get((label, label), 0)
-        print(f"{label:<11} lichess {theirs_n:>5}  ours {ours_n:>5}  both {both:>5}")
-    return 0
+        print(f"  {label:<11} lichess {theirs_n:>5}  ours {ours_n:>5}  both {counts.get((label, label), 0):>5}")
+    print()
 
 
 if __name__ == "__main__":

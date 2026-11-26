@@ -123,3 +123,15 @@ def test_player_regrouping_updates_existing_account():
     ingest.seed_accounts(conn, cfg2)
     rows = conn.execute("SELECT username, player FROM accounts").fetchall()
     assert [tuple(r) for r in rows] == [("Carol", "me")]
+
+
+def test_backfill_lichess_judgements_only_fills_missing():
+    cfg, conn = setup({"CHESS_ACCOUNTS": "lichess:Carol"})
+    ingest.sync_all(conn, FakeSession({LI_URL: FakeResponse(lines=[
+        lichess_game(id="old", analysis=True), lichess_game(id="plain")])}), cfg)
+    conn.execute("UPDATE games SET site_judgements = NULL")  # as if ingested before v4
+    analysed = {"id": "old", "analysis": [{"eval": 1}, {"eval": 2, "judgment": {"name": "Mistake"}}]}
+    session = FakeSession({lichess.EXPORT_IDS_URL: FakeResponse(lines=[analysed])})
+    assert ingest.backfill_lichess_judgements(conn, session, cfg) == 1
+    assert session.calls[0]["data"] == "old"  # games without lichess analysis aren't asked for
+    assert ingest.backfill_lichess_judgements(conn, FakeSession({}), cfg) == 0

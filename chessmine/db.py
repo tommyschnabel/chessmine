@@ -18,7 +18,7 @@ from collections.abc import Iterable
 from .config import Account
 from .sources.common import Game
 
-SCHEMA_VERSION = 3
+SCHEMA_VERSION = 4
 
 SCHEMA = """
 CREATE TABLE IF NOT EXISTS accounts (
@@ -60,6 +60,7 @@ CREATE TABLE IF NOT EXISTS games (
     opening         TEXT,
     pgn             TEXT NOT NULL,
     has_evals       INTEGER NOT NULL DEFAULT 0, -- PGN carries site engine evals
+    site_judgements TEXT,                       -- lichess's judgements, JSON {ply: class}
     UNIQUE (account_id, site_game_id)
 );
 
@@ -131,6 +132,7 @@ MIGRATIONS: dict[int, list[str]] = {
         "ALTER TABLE sync_state ADD COLUMN last_error TEXT",
     ],
     3: [],  # new tables only; SCHEMA creates them
+    4: ["ALTER TABLE games ADD COLUMN site_judgements TEXT"],
 }
 
 
@@ -260,8 +262,8 @@ def insert_game(conn: sqlite3.Connection, account_id: int, game: Game) -> bool:
     if existing is not None:
         if game.has_evals and not existing["has_evals"]:
             conn.execute(
-                "UPDATE games SET pgn = ?, has_evals = 1 WHERE id = ?",
-                (game.pgn, existing["id"]),
+                "UPDATE games SET pgn = ?, has_evals = 1, site_judgements = ? WHERE id = ?",
+                (game.pgn, game.site_judgements, existing["id"]),
             )
         return False
     conn.execute(
@@ -269,8 +271,8 @@ def insert_game(conn: sqlite3.Connection, account_id: int, game: Game) -> bool:
         INSERT INTO games (
             account_id, site_game_id, url, played_at, color, result, time_class,
             time_control, rated, player_rating, opponent, opponent_rating, eco,
-            opening, pgn, has_evals
-        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+            opening, pgn, has_evals, site_judgements
+        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
         """,
         (
             account_id,
@@ -289,6 +291,7 @@ def insert_game(conn: sqlite3.Connection, account_id: int, game: Game) -> bool:
             game.opening,
             game.pgn,
             int(game.has_evals),
+            game.site_judgements,
         ),
     )
     return True

@@ -3,14 +3,17 @@
 from __future__ import annotations
 
 import json
+from collections.abc import Iterable
 from collections.abc import Iterator
 
 import requests
 
-from .common import Game, get
+from .common import Game, get, post
 
 EXPORT_URL = "https://lichess.org/api/games/user/{username}"
 USER_URL = "https://lichess.org/api/user/{username}"
+EXPORT_IDS_URL = "https://lichess.org/api/games/export/_ids"
+EXPORT_IDS_MAX = 300
 
 # Listing every standard perf type excludes variants (chess960, atomic, ...)
 # server-side; parse_game also drops them in case one slips through.
@@ -63,6 +66,43 @@ def fetch_games(
         for line in resp.iter_lines():
             if line:
                 yield json.loads(line)
+
+
+def fetch_games_by_ids(
+    session: requests.Session, ids: Iterable[str], *, token: str | None = None, **get_kwargs
+) -> Iterator[dict]:
+    """Raw games (with analysis) by id, in batches of EXPORT_IDS_MAX."""
+    ids = list(ids)
+    headers = {"Accept": "application/x-ndjson"}
+    if token:
+        headers["Authorization"] = f"Bearer {token}"
+    for i in range(0, len(ids), EXPORT_IDS_MAX):
+        resp = post(
+            session, EXPORT_IDS_URL,
+            params={"evals": "true", "moves": "false", "pgnInJson": "false"},
+            data=",".join(ids[i : i + EXPORT_IDS_MAX]),
+            headers=headers, stream=True, **get_kwargs,
+        )
+        with resp:
+            for line in resp.iter_lines():
+                if line:
+                    yield json.loads(line)
+
+
+def site_judgements(raw: dict) -> str | None:
+    """lichess's judgement per ply from the export's analysis array, as JSON.
+
+    analysis[i] describes the move at ply i (half-moves played before it).
+    """
+    analysis = raw.get("analysis")
+    if not analysis:
+        return None
+    judged = {
+        str(ply): entry["judgment"]["name"].lower()
+        for ply, entry in enumerate(analysis)
+        if entry.get("judgment", {}).get("name", "").lower() in ("inaccuracy", "mistake", "blunder")
+    }
+    return json.dumps(judged, sort_keys=True)
 
 
 def lookup_user(session: requests.Session, username: str, **get_kwargs) -> str | None:
@@ -137,4 +177,5 @@ def parse_game(raw: dict, username: str) -> Game | None:
         opening=opening.get("name"),
         pgn=raw["pgn"],
         has_evals="analysis" in raw,
+        site_judgements=site_judgements(raw),
     )

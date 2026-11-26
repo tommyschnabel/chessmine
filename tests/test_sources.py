@@ -1,3 +1,5 @@
+import json
+
 import pytest
 import requests
 
@@ -194,3 +196,29 @@ def test_chesscom_lookup_missing_or_closed():
     url = chesscom.PLAYER_URL.format(username="gone")
     body = {"username": "gone", "status": "closed:fair_play_violations"}
     assert chesscom.lookup_user(FakeSession({url: FakeResponse(body=body)}), "gone") is None
+
+
+# --- lichess judgements ------------------------------------------------------
+
+
+def test_site_judgements_index_by_ply():
+    raw = lichess_game(analysis=False)
+    raw["analysis"] = [
+        {"eval": 20},
+        {"eval": 25, "judgment": {"name": "Inaccuracy"}},
+        {"eval": 300, "judgment": {"name": "Blunder"}},
+        {"mate": 2},
+    ]
+    g = lichess.parse_game(raw, "carol")
+    assert json.loads(g.site_judgements) == {"1": "inaccuracy", "2": "blunder"}
+    assert lichess.parse_game(lichess_game(), "carol").site_judgements is None
+
+
+def test_fetch_games_by_ids_batches_posts():
+    session = FakeSession({lichess.EXPORT_IDS_URL: FakeResponse(lines=[{"id": "a"}])})
+    ids = [f"id{i}" for i in range(lichess.EXPORT_IDS_MAX + 1)]
+    out = list(lichess.fetch_games_by_ids(session, ids, token="lip_t"))
+    assert len(session.calls) == 2 and len(out) == 2
+    assert session.calls[1]["data"] == ids[-1]
+    assert session.calls[0]["params"]["evals"] == "true"
+    assert session.calls[0]["headers"]["Authorization"] == "Bearer lip_t"

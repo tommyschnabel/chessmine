@@ -552,39 +552,71 @@ def analyze(
 
 # --- validation against lichess ---------------------------------------------
 
-NAG_CLASS = {chess.pgn.NAG_DUBIOUS_MOVE: "inaccuracy", chess.pgn.NAG_MISTAKE: "mistake",
-             chess.pgn.NAG_BLUNDER: "blunder"}
+
+def _pgn_pov(score: chess.engine.PovScore, color: chess.Color) -> tuple[int, int]:
+    pov = score.pov(color)
+    if pov.is_mate():
+        mate = pov.mate()
+        return (CP_CEILING if mate > 0 else -CP_CEILING), (1 if mate > 0 else -1)
+    return max(-CP_CEILING, min(CP_CEILING, pov.score())), 0
 
 
-def lichess_judgements(pgn: str, color_name: str) -> dict[int, str | None]:
-    """ply -> lichess's judgement for the tracked side's moves, from PGN NAGs."""
+def classify_from_pgn_evals(pgn: str, color_name: str) -> dict[int, str | None]:
+    """ply -> our rules applied to the [%eval]s lichess put in the PGN.
+
+    The first move has no eval before it and is skipped.
+    """
     game = chess.pgn.read_game(io.StringIO(pgn))
     color = chess.WHITE if color_name == "white" else chess.BLACK
     out: dict[int, str | None] = {}
     board = game.board()
+    prev = None
     for node in game.mainline():
-        if board.turn == color:
-            out[board.ply()] = next((NAG_CLASS[n] for n in node.nags if n in NAG_CLASS), None)
+        after = node.eval()
+        if board.turn == color and prev is not None and after is not None:
+            out[board.ply()] = classify(*_pgn_pov(prev, color), *_pgn_pov(after, color))
         board.push(node.move)
+        prev = after
     return out
 
 
-def validate(conn: sqlite3.Connection, eval_key: str) -> dict[tuple[str, str], int]:
-    """Confusion counts (lichess, ours) over analysed games lichess also analysed."""
-    counts: dict[tuple[str, str], int] = {}
+@dataclass
+class Validation:
+    # (lichess's judgement, ours) -> count; "-" = no judgement
+    rules: dict[tuple[str, str], int] = field(default_factory=dict)
+    engine: dict[tuple[str, str], int] = field(default_factory=dict)
+    games: int = 0
+
+
+def validate(conn: sqlite3.Connection, eval_key: str) -> Validation:
+    """Compare with lichess's own judgements on games lichess analysed.
+
+    rules:  our classifier on lichess's evals. Tests the judgement rules alone.
+    engine: our full analysis. Adds engine and depth differences.
+    """
+    import json
+
+    result = Validation()
     rows = conn.execute(
         """
-        SELECT g.id, g.pgn, g.color FROM games g
+        SELECT g.id, g.pgn, g.color, g.site_judgements FROM games g
         JOIN game_analysis ga ON ga.game_id = g.id
-        WHERE g.has_evals = 1 AND ga.eval_key = ?
+        WHERE g.site_judgements IS NOT NULL AND ga.eval_key = ?
         """,
         (eval_key,),
     ).fetchall()
     for row in rows:
-        theirs = lichess_judgements(row["pgn"], row["color"])
-        for m in conn.execute("SELECT ply, class FROM moves WHERE game_id = ?", (row["id"],)):
-            if m["ply"] not in theirs:
-                continue
-            pair = (theirs[m["ply"]] or "-", m["class"] or "-")
-            counts[pair] = counts.get(pair, 0) + 1
-    return counts
+        result.games += 1
+        theirs = {int(k): v for k, v in json.loads(row["site_judgements"]).items()}
+        from_evals = classify_from_pgn_evals(row["pgn"], row["color"])
+        ours = {m["ply"]: m["class"] for m in conn.execute(
+            "SELECT ply, class FROM moves WHERE game_id = ?", (row["id"],))}
+        for ply, cls in from_evals.items():
+            pair = (theirs.get(ply) or "-", cls or "-")
+            result.rules[pair] = result.rules.get(pair, 0) + 1
+        for ply, cls in ours.items():
+            if ply not in from_evals:
+                continue  # same move set as the rules check
+            pair = (theirs.get(ply) or "-", cls or "-")
+            result.engine[pair] = result.engine.get(pair, 0) + 1
+    return result

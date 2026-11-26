@@ -34,6 +34,8 @@ class Game:
     opening: str | None
     pgn: str
     has_evals: bool = False
+    # lichess's own move judgements, JSON {"<ply>": "blunder"|"mistake"|"inaccuracy"}
+    site_judgements: str | None = None
 
 
 def new_session() -> requests.Session:
@@ -42,24 +44,37 @@ def new_session() -> requests.Session:
     return session
 
 
-def get(
+def get(session: requests.Session, url: str, **kwargs) -> requests.Response:
+    """GET with backoff on 429 and 5xx; see request()."""
+    return request(session, "GET", url, **kwargs)
+
+
+def post(session: requests.Session, url: str, **kwargs) -> requests.Response:
+    return request(session, "POST", url, **kwargs)
+
+
+def request(
     session: requests.Session,
+    method: str,
     url: str,
     *,
     params: dict | None = None,
     headers: dict | None = None,
+    data: str | None = None,
     stream: bool = False,
     max_tries: int = 5,
     sleep: Callable[[float], None] = time.sleep,
 ) -> requests.Response:
-    """GET with backoff on 429 and 5xx.
+    """Request with backoff on 429 and 5xx.
 
     lichess asks clients to wait a full minute after a 429.
     """
     for attempt in range(max_tries):
-        resp = session.get(
-            url, params=params, headers=headers, stream=stream, timeout=60
-        )
+        kwargs = {"params": params, "headers": headers, "stream": stream, "timeout": 60}
+        if method == "GET":
+            resp = session.get(url, **kwargs)
+        else:
+            resp = session.post(url, data=data, **kwargs)
         retryable = resp.status_code == 429 or resp.status_code >= 500
         if retryable and attempt < max_tries - 1:
             if resp.status_code == 429:

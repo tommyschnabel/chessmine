@@ -83,6 +83,33 @@ def sync_chesscom(conn, session, cfg: Config, account: sqlite3.Row, **get_kwargs
 SYNCERS = {"lichess": sync_lichess, "chesscom": sync_chesscom}
 
 
+def backfill_lichess_judgements(conn: sqlite3.Connection, session, cfg: Config, **get_kwargs) -> int:
+    """Fetch lichess's judgements for analysed games ingested before they were stored."""
+    rows = conn.execute(
+        """
+        SELECT g.id, g.site_game_id, a.username FROM games g
+        JOIN accounts a ON a.id = g.account_id
+        WHERE a.site = 'lichess' AND g.has_evals = 1 AND g.site_judgements IS NULL
+        """
+    ).fetchall()
+    by_user: dict[str, dict[str, list[int]]] = {}
+    for r in rows:
+        by_user.setdefault(r["username"], {}).setdefault(r["site_game_id"], []).append(r["id"])
+    updated = 0
+    for username, games in by_user.items():
+        for raw in lichess.fetch_games_by_ids(
+            session, games, token=cfg.lichess_token_for(username), **get_kwargs
+        ):
+            judged = lichess.site_judgements(raw)
+            if judged is None:
+                continue
+            for game_id in games.get(raw.get("id"), []):
+                conn.execute("UPDATE games SET site_judgements = ? WHERE id = ?", (judged, game_id))
+                updated += 1
+        conn.commit()
+    return updated
+
+
 @dataclass
 class Report:
     added: dict[str, int] = field(default_factory=dict)  # label -> new games

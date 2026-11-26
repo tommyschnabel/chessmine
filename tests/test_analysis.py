@@ -280,12 +280,20 @@ def test_analysis_lock_blocks_second_run(tmp_path):
         pass
 
 
-def test_validate_against_lichess_nags(conn):
-    pgn = HANG_QUEEN.replace("3. Qh5 Nxh5", "3. Qh5?? Nxh5")
+def test_validate_rules_and_engine(conn):
+    pgn = """[Event "t"]
+[Result "0-1"]
+
+1. e4 { [%eval 0.2] } 1... e5 { [%eval 0.2] } 2. Qf3 { [%eval 0.1] } 2... Nf6 { [%eval 0.1] }
+3. Qh5 { [%eval -8.0] } 3... Nxh5 { [%eval -8.0] } 0-1
+"""
     g = make_game("g1", pgn)
-    db.insert_game(conn, ACCT, Game(**{**g.__dict__, "has_evals": True}))
+    db.insert_game(conn, ACCT, Game(**{**g.__dict__, "has_evals": True,
+                                        "site_judgements": '{"4": "blunder"}'}))
     conn.commit()
     run(conn, [])
-    counts = analysis.validate(conn, analysis.analysis_key(16))
-    assert counts[("blunder", "blunder")] == 1
-    assert counts[("-", "-")] == 2
+    v = analysis.validate(conn, analysis.analysis_key(16))
+    assert v.games == 1
+    # First move has no prior eval, so plies 2 and 4 are compared.
+    assert v.rules == {("-", "-"): 1, ("blunder", "blunder"): 1}
+    assert v.engine == {("-", "-"): 1, ("blunder", "blunder"): 1}

@@ -20,6 +20,16 @@ CREATE TABLE sync_state (
     cursor TEXT,
     last_run INTEGER
 );
+CREATE TABLE games (
+    id INTEGER PRIMARY KEY,
+    account_id INTEGER NOT NULL REFERENCES accounts(id) ON DELETE CASCADE,
+    site_game_id TEXT NOT NULL, url TEXT NOT NULL, played_at INTEGER NOT NULL,
+    color TEXT NOT NULL, result TEXT NOT NULL, time_class TEXT NOT NULL,
+    time_control TEXT, rated INTEGER NOT NULL, player_rating INTEGER, opponent TEXT,
+    opponent_rating INTEGER, eco TEXT, opening TEXT, pgn TEXT NOT NULL,
+    has_evals INTEGER NOT NULL DEFAULT 0,
+    UNIQUE (account_id, site_game_id)
+);
 PRAGMA user_version = 1;
 """
 
@@ -44,7 +54,10 @@ def test_migrates_v1_database(tmp_path):
     assert (row["username"], row["source"], row["cursor"], row["last_error"]) == (
         "a", "env", "5", None,
     )
-    assert conn.execute("SELECT name FROM sqlite_master WHERE name = 'games'").fetchone()
+    for table in ("positions", "game_analysis", "moves"):
+        assert conn.execute("SELECT 1 FROM sqlite_master WHERE name = ?", (table,)).fetchone()
+    cols = {r[1] for r in conn.execute("PRAGMA table_info(games)")}
+    assert "site_judgements" in cols
 
 
 def test_refuses_newer_database(tmp_path):

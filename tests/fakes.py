@@ -41,8 +41,13 @@ class FakeSession:
         self.routes = routes
         self.calls = []
 
-    def get(self, url, params=None, headers=None, stream=False, timeout=None):
-        self.calls.append({"url": url, "params": params or {}, "headers": headers or {}})
+    def post(self, url, data=None, params=None, headers=None, stream=False, timeout=None):
+        return self.get(url, params=params, headers=headers, stream=stream, data=data)
+
+    def get(self, url, params=None, headers=None, stream=False, timeout=None, data=None):
+        self.calls.append(
+            {"url": url, "params": params or {}, "headers": headers or {}, "data": data}
+        )
         route = self.routes.get(url)
         if route is None:
             return FakeResponse(404)
