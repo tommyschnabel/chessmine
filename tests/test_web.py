@@ -154,6 +154,15 @@ def test_sync_button_queues_while_running(env):
     assert not runner.running and runner.queued == 0
 
 
+def test_last_report_covers_whole_queue(env):
+    client, _, session, runner, run_spawned = env
+    session.routes[lichess.EXPORT_URL.format(username="envuser")] = FakeResponse(lines=[])
+    client.post("/accounts", data={"site": "lichess", "username": "AliceChess"}, headers=HX)
+    client.post("/accounts", data={"site": "chesscom", "username": "BobPlays1"}, headers=HX)
+    run_spawned()
+    assert runner.last_report.added == {"lichess:AliceChess": 1, "chesscom:BobPlays1": 0}
+
+
 def test_runner_survives_unexpected_errors(env):
     _, _, _, runner, run_spawned = env
     runner.session_factory = lambda: (_ for _ in ()).throw(RuntimeError("boom"))

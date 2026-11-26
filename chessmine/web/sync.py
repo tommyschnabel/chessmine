@@ -48,9 +48,12 @@ class SyncRunner:
             return len(self._queue)
 
     def _run(self) -> None:
+        # One report covers everything run until the queue drains.
+        report = ingest.Report()
         while True:
             with self._lock:
                 if not self._queue:
+                    self.last_report = report
                     self.running = False
                     self.current = None
                     self.finished_at = time.time()
@@ -59,7 +62,10 @@ class SyncRunner:
                 if any(q is None for q in self._queue):
                     ids = None  # a full sync is queued anyway; fold into it
                     self._queue.clear()
-            self.last_report = self._sync(ids)
+            part = self._sync(ids)
+            for label, n in part.added.items():
+                report.added[label] = report.added.get(label, 0) + n
+            report.errors.update(part.errors)
 
     def _sync(self, ids: list[int] | None) -> ingest.Report:
         try:
