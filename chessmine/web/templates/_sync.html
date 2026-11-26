@@ -1,0 +1,18 @@
+<div id="sync" class="sync"
+     {% if runner.running %}hx-get="/sync/status" hx-trigger="every 2s" hx-swap="outerHTML"{% endif %}>
+  {% if runner.running %}
+    <span class="spinner" aria-hidden="true"></span>
+    Syncing{% if runner.current %} {{ runner.current }}{% endif %}…
+    {% if runner.queued %}<span class="muted">({{ runner.queued }} more queued)</span>{% endif %}
+  {% else %}
+    {% set report = runner.last_report %}
+    {% if report %}
+      <span class="muted">Last sync {{ runner.finished_at | ago }}:
+        {{ report.added.values() | sum }} new games{% if report.errors %},
+        <span class="bad">{{ report.errors | length }} failed</span>{% endif %}.</span>
+    {% endif %}
+    <form method="post" action="/sync" hx-post="/sync" hx-target="#sync" hx-swap="outerHTML">
+      <button type="submit">Sync all</button>
+    </form>
+  {% endif %}
+</div>

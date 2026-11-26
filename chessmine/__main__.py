@@ -1,4 +1,4 @@
-"""CLI: python -m chessmine {ingest,accounts}"""
+"""CLI: python -m chessmine {ingest,accounts,web}"""
 
 from __future__ import annotations
 
@@ -19,10 +19,22 @@ def main(argv: list[str] | None = None) -> int:
 
     sub.add_parser("accounts", help="list tracked accounts and game counts")
 
+    p_web = sub.add_parser("web", help="run the web UI")
+    p_web.add_argument("--host", default="127.0.0.1")
+    p_web.add_argument("--port", type=int, default=8000)
+
     args = parser.parse_args(argv)
     logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(message)s")
 
     cfg = config.load()
+    if args.command == "web":
+        import uvicorn
+
+        from .web.app import create_app
+
+        uvicorn.run(create_app(cfg), host=args.host, port=args.port, proxy_headers=True)
+        return 0
+
     conn = db.connect(cfg.db_path)
 
     if args.command == "ingest":

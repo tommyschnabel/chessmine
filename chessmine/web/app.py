@@ -1,0 +1,201 @@
+"""Web UI. Server-rendered Jinja templates; HTMX swaps fragments in place.
+
+Every form also works without JavaScript: non-HTMX posts get a redirect on
+success or the full page with the error.
+"""
+
+from __future__ import annotations
+
+import re
+import sqlite3
+import time
+from collections.abc import Callable, Iterator
+from itertools import groupby
+from pathlib import Path
+
+import requests
+from fastapi import Depends, FastAPI, Form, Request
+from fastapi.responses import HTMLResponse, RedirectResponse, Response
+from fastapi.staticfiles import StaticFiles
+from fastapi.templating import Jinja2Templates
+
+from .. import config, db, ingest
+from ..config import SITE_ALIASES, Account
+from ..sources import chesscom, lichess
+from ..sources.common import new_session
+from .sync import SyncRunner
+
+HERE = Path(__file__).parent
+
+# Both sites allow letters, digits, '_' and '-' (lichess 2-30 chars, chess.com
+# 3-25). Checking here also keeps anything odd out of the API URL paths.
+USERNAME_RE = re.compile(r"^[A-Za-z0-9_-]{2,30}$")
+
+LOOKUP = {"lichess": lichess.lookup_user, "chesscom": chesscom.lookup_user}
+SITE_NAMES = {"lichess": "lichess", "chesscom": "chess.com"}
+PROFILE_URLS = {
+    "lichess": "https://lichess.org/@/{}",
+    "chesscom": "https://www.chess.com/member/{}",
+}
+
+
+def ago(ts: int | float | None) -> str:
+    if not ts:
+        return "never"
+    secs = max(0, int(time.time() - ts))
+    for unit, size in (("d", 86400), ("h", 3600), ("m", 60)):
+        if secs >= size:
+            return f"{secs // size}{unit} ago"
+    return "just now"
+
+
+def create_app(
+    cfg: config.Config | None = None,
+    *,
+    session_factory: Callable[[], requests.Session] = new_session,
+    runner: SyncRunner | None = None,
+) -> FastAPI:
+    cfg = cfg or config.load()
+    conn = db.connect(cfg.db_path)
+    ingest.seed_accounts(conn, cfg)
+    conn.close()
+    runner = runner or SyncRunner(cfg, session_factory)
+
+    app = FastAPI(title="chessmine", docs_url=None, redoc_url=None)
+    app.state.runner = runner
+    app.mount("/static", StaticFiles(directory=HERE / "static"), name="static")
+    templates = Jinja2Templates(directory=HERE / "templates")
+    templates.env.filters["ago"] = ago
+    templates.env.globals.update(site_names=SITE_NAMES, profile_urls=PROFILE_URLS)
+
+    def get_conn() -> Iterator[sqlite3.Connection]:
+        conn = db.connect(cfg.db_path, migrate_schema=False)
+        try:
+            yield conn
+        finally:
+            conn.close()
+
+    def is_htmx(request: Request) -> bool:
+        return request.headers.get("HX-Request") == "true"
+
+    def accounts_context(conn: sqlite3.Connection) -> dict:
+        accounts = db.list_accounts(conn)
+        return {
+            "players": [(p, list(rows)) for p, rows in groupby(accounts, key=lambda r: r["player"])],
+            "player_names": sorted({r["player"] for r in accounts}, key=str.lower),
+            "runner": runner,
+        }
+
+    def render(
+        request: Request,
+        conn: sqlite3.Connection,
+        *,
+        error: str | None = None,
+        notice: str | None = None,
+        form: dict | None = None,
+    ) -> Response:
+        """After a POST: the fragment for HTMX, else redirect or full page."""
+        if not is_htmx(request) and error is None:
+            return RedirectResponse("/accounts", status_code=303)
+        ctx = accounts_context(conn) | {"error": error, "notice": notice, "form": form or {}}
+        name = "_accounts.html" if is_htmx(request) else "accounts.html"
+        # HTMX only swaps 2xx responses, so errors stay 200 there.
+        status = 400 if error and not is_htmx(request) else 200
+        return templates.TemplateResponse(request, name, ctx, status_code=status)
+
+    @app.get("/")
+    def index() -> Response:
+        return RedirectResponse("/accounts", status_code=303)
+
+    @app.get("/accounts", response_class=HTMLResponse)
+    def accounts_page(request: Request, conn=Depends(get_conn)):
+        ctx = accounts_context(conn) | {"error": None, "notice": None, "form": {}}
+        return templates.TemplateResponse(request, "accounts.html", ctx)
+
+    @app.get("/accounts/table", response_class=HTMLResponse)
+    def accounts_table(request: Request, conn=Depends(get_conn)):
+        ctx = accounts_context(conn) | {"error": None, "notice": None, "form": {}}
+        return templates.TemplateResponse(request, "_accounts.html", ctx)
+
+    @app.post("/accounts")
+    def add_account(
+        request: Request,
+        site: str = Form(...),
+        username: str = Form(...),
+        player: str = Form(""),
+        conn=Depends(get_conn),
+    ):
+        form = {"site": site, "username": username, "player": player}
+        site_key = SITE_ALIASES.get(site.strip().lower())
+        username = username.strip().removeprefix("@")
+        if site_key is None:
+            return render(request, conn, error="Pick lichess or chess.com.", form=form)
+        site_name = SITE_NAMES[site_key]
+        if not USERNAME_RE.match(username):
+            return render(
+                request, conn, form=form,
+                error="Usernames are 2–30 letters, digits, '_' or '-'.",
+            )
+        if db.account_id(conn, site_key, username) is not None:
+            return render(
+                request, conn, form=form,
+                error=f"{site_name} account {username} is already tracked.",
+            )
+        try:
+            canonical = LOOKUP[site_key](session_factory(), username, max_tries=1)
+        except requests.RequestException:
+            return render(
+                request, conn, form=form,
+                error=f"Couldn't reach {site_name} to check that username. Try again.",
+            )
+        if canonical is None:
+            return render(
+                request, conn, form=form,
+                error=f"No open {site_name} account named {username}.",
+            )
+        try:
+            id = db.add_web_account(
+                conn, Account(site_key, canonical, player.strip() or canonical)
+            )
+        except db.AccountError as exc:
+            return render(request, conn, error=str(exc), form=form)
+        runner.start([id])
+        return render(
+            request, conn, notice=f"Added {site_name} account {canonical}. Fetching its games now."
+        )
+
+    @app.post("/accounts/{id}/player")
+    def regroup(request: Request, id: int, player: str = Form(...), conn=Depends(get_conn)):
+        try:
+            db.set_player(conn, id, player)
+        except db.AccountError as exc:
+            return render(request, conn, error=str(exc))
+        return render(request, conn, notice=f"Moved to player {player.strip()}.")
+
+    @app.post("/accounts/{id}/delete")
+    def delete(request: Request, id: int, conn=Depends(get_conn)):
+        if runner.running:
+            # The sync could be writing this account's games right now.
+            return render(request, conn, error="A sync is running. Delete once it finishes.")
+        try:
+            db.delete_web_account(conn, id)
+        except db.AccountError as exc:
+            return render(request, conn, error=str(exc))
+        return render(request, conn, notice="Account and its games deleted.")
+
+    @app.post("/sync")
+    def sync(request: Request, account_id: int | None = Form(None), conn=Depends(get_conn)):
+        runner.start([account_id] if account_id is not None else None)
+        if not is_htmx(request):
+            return RedirectResponse("/accounts", status_code=303)
+        return templates.TemplateResponse(request, "_sync.html", {"runner": runner})
+
+    @app.get("/sync/status", response_class=HTMLResponse)
+    def sync_status(request: Request):
+        response = templates.TemplateResponse(request, "_sync.html", {"runner": runner})
+        if not runner.running:
+            # Polling stops once idle; tell the accounts table to refresh.
+            response.headers["HX-Trigger"] = "accountsChanged"
+        return response
+
+    return app

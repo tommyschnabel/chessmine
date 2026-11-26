@@ -81,7 +81,7 @@ class AccountError(Exception):
     """An account change the caller asked for isn't allowed."""
 
 
-def connect(path: str) -> sqlite3.Connection:
+def connect(path: str, *, migrate_schema: bool = True) -> sqlite3.Connection:
     if path != ":memory:":
         os.makedirs(os.path.dirname(os.path.abspath(path)), exist_ok=True)
     # check_same_thread=False: the web app hands connections between
@@ -90,7 +90,8 @@ def connect(path: str) -> sqlite3.Connection:
     conn.row_factory = sqlite3.Row
     conn.execute("PRAGMA foreign_keys = ON")
     conn.execute("PRAGMA journal_mode = WAL")
-    migrate(conn)
+    if migrate_schema:
+        migrate(conn)
     return conn
 
 

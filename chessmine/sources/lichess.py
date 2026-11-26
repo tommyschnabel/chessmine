@@ -68,7 +68,7 @@ def fetch_games(
 def lookup_user(session: requests.Session, username: str, **get_kwargs) -> str | None:
     """Canonical username, or None if the account doesn't exist or is closed."""
     try:
-        resp = get(session, USER_URL.format(username=username), **get_kwargs)
+        resp = get(session, USER_URL.format(username=username.lower()), **get_kwargs)
     except requests.HTTPError as exc:
         if exc.response is not None and exc.response.status_code == 404:
             return None
