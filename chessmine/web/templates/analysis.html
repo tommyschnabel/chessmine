@@ -1,0 +1,27 @@
+{% extends "base.html" %}
+{% block title %}Analysis · chessmine{% endblock %}
+{% block content %}
+<h1>Analysis</h1>
+{% include "_jobs.html" %}
+
+<h2>Queue an analysis</h2>
+<p class="muted small">Jobs run one at a time, oldest first. Each one works backwards from today's
+  games, and skips any game already analysed with the current settings.</p>
+<form class="add" method="post" action="/analysis/jobs" hx-post="/analysis/jobs" hx-target="#jobs"
+      hx-swap="outerHTML" hx-disabled-elt="find button">
+  <label>Games
+    <select name="window">
+      {% for key, scope, pending in windows %}
+      <option value="{{ key }}" {% if key == "2y" %}selected{% endif %}>{{ scope }} ({{ pending }} to analyse)</option>
+      {% endfor %}
+    </select>
+  </label>
+  <label>Player
+    <select name="player">
+      <option value="">everyone</option>
+      {% for p in player_names %}<option value="{{ p }}">{{ p }}</option>{% endfor %}
+    </select>
+  </label>
+  <button type="submit">Queue</button>
+</form>
+{% endblock %}

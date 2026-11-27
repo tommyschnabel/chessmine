@@ -19,7 +19,7 @@ from fastapi.responses import HTMLResponse, RedirectResponse, Response
 from fastapi.staticfiles import StaticFiles
 from fastapi.templating import Jinja2Templates
 
-from .. import config, db, ingest
+from .. import analysis, config, db, ingest, jobs
 from ..config import SITE_ALIASES, Account
 from ..sources import chesscom, lichess
 from ..sources.common import new_session
@@ -49,6 +49,16 @@ def ago(ts: int | float | None) -> str:
     return "just now"
 
 
+def duration(secs: float | None) -> str:
+    if secs is None:
+        return "–"
+    secs = int(secs)
+    if secs < 60:
+        return f"{secs}s"
+    h, m = divmod(secs // 60, 60)
+    return f"{h}h {m}m" if h else f"{m}m"
+
+
 def create_app(
     cfg: config.Config | None = None,
     *,
@@ -66,6 +76,7 @@ def create_app(
     app.mount("/static", StaticFiles(directory=HERE / "static"), name="static")
     templates = Jinja2Templates(directory=HERE / "templates")
     templates.env.filters["ago"] = ago
+    templates.env.filters["duration"] = duration
     templates.env.globals.update(site_names=SITE_NAMES, profile_urls=PROFILE_URLS)
 
     def get_conn() -> Iterator[sqlite3.Connection]:
@@ -197,5 +208,84 @@ def create_app(
             # Polling stops once idle; tell the accounts table to refresh.
             response.headers["HX-Trigger"] = "accountsChanged"
         return response
+
+    # --- analysis jobs ---------------------------------------------------------
+
+    eval_key = analysis.analysis_key(cfg.analysis_depth)
+
+    def jobs_context(conn: sqlite3.Connection, **extra) -> dict:
+        current = jobs.running(conn)
+        rate, eta = jobs.rate_and_eta(current) if current else (None, None)
+        windows = [
+            (key, jobs.scope_for(years),
+             analysis.count_pending(conn, eval_key, since=jobs.since_for(years)))
+            for key, years in jobs.WINDOWS.items()
+        ]
+        totals = conn.execute(
+            "SELECT COUNT(*), COUNT(ga.game_id) FROM games g "
+            "LEFT JOIN game_analysis ga ON ga.game_id = g.id AND ga.eval_key = ?",
+            (eval_key,),
+        ).fetchone()
+        return {
+            "current": current,
+            "rate": rate,
+            "eta": eta,
+            "queue": jobs.queued(conn),
+            "recent": jobs.recent(conn),
+            "windows": windows,
+            "games_total": totals[0],
+            "games_analysed": totals[1],
+            "error": None,
+            "notice": None,
+        } | extra
+
+    def render_jobs(request: Request, conn: sqlite3.Connection, **extra) -> Response:
+        if not is_htmx(request) and not extra.get("error"):
+            return RedirectResponse("/analysis", status_code=303)
+        ctx = jobs_context(conn, **extra)
+        if is_htmx(request):
+            return templates.TemplateResponse(request, "_jobs.html", ctx)
+        ctx["player_names"] = sorted({r["player"] for r in db.list_accounts(conn)}, key=str.lower)
+        return templates.TemplateResponse(request, "analysis.html", ctx, status_code=400)
+
+    @app.get("/analysis", response_class=HTMLResponse)
+    def analysis_page(request: Request, conn=Depends(get_conn)):
+        ctx = jobs_context(conn)
+        ctx["player_names"] = sorted({r["player"] for r in db.list_accounts(conn)}, key=str.lower)
+        return templates.TemplateResponse(request, "analysis.html", ctx)
+
+    @app.get("/analysis/jobs", response_class=HTMLResponse)
+    def jobs_fragment(request: Request, conn=Depends(get_conn)):
+        return templates.TemplateResponse(request, "_jobs.html", jobs_context(conn))
+
+    @app.post("/analysis/jobs")
+    def queue_job(
+        request: Request,
+        window: str = Form(...),
+        player: str = Form(""),
+        conn=Depends(get_conn),
+    ):
+        if window not in jobs.WINDOWS:
+            return render_jobs(request, conn, error="Pick a time window.")
+        players = {r["player"] for r in db.list_accounts(conn)}
+        player = player.strip() or None
+        if player is not None and player not in players:
+            return render_jobs(request, conn, error=f"No player named {player}.")
+        years = jobs.WINDOWS[window]
+        _, created = jobs.enqueue(conn, years=years, player=player, source="web")
+        what = jobs.scope_for(years) + (f" for {player}" if player else "")
+        notice = f"Queued analysis of {what}." if created else f"Analysis of {what} is already queued."
+        return render_jobs(request, conn, notice=notice)
+
+    @app.post("/analysis/jobs/{id}/cancel")
+    def cancel_job(request: Request, id: int, conn=Depends(get_conn)):
+        state = jobs.cancel(conn, id)
+        if state is None:
+            return render_jobs(request, conn, error="No such job.")
+        notice = {
+            "cancelled": "Removed from the queue.",
+            "cancelling": "Stopping: games already on the engines will finish and be saved.",
+        }.get(state, f"That job is already {state}.")
+        return render_jobs(request, conn, notice=notice)
 
     return app

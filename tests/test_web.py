@@ -177,3 +177,55 @@ def test_ago():
     assert ago(None) == "never"
     assert ago(time.time() - 5) == "just now"
     assert ago(time.time() - 7200) == "2h ago"
+
+
+# --- analysis jobs ----------------------------------------------------------
+
+from chessmine import jobs  # noqa: E402
+
+
+def test_analysis_page_queue_and_cancel(env):
+    client, conn, *_ = env
+    page = client.get("/analysis")
+    assert page.status_code == 200
+    assert "Nothing running" in page.text and "last 2 years" in page.text
+    assert 'href="/analysis"' in page.text
+
+    r = client.post("/analysis/jobs", data={"window": "2y", "player": ""}, headers=HX)
+    assert "Queued analysis of last 2 years." in r.text
+    assert 'hx-trigger="every 2s"' in r.text  # polls while work is queued
+    r = client.post("/analysis/jobs", data={"window": "2y"}, headers=HX)
+    assert "already queued" in r.text
+    r = client.post("/analysis/jobs", data={"window": "1y", "player": "me"}, headers=HX)
+    assert "for me" in r.text
+    assert len(jobs.queued(conn)) == 2
+
+    running = jobs.claim_next(conn)
+    jobs.record_progress(conn, running["id"], jobs.Report(analyzed=40, total=100,
+                                                          positions_searched=900))
+    r = client.get("/analysis/jobs")
+    assert "40 / 100 games" in r.text and "900 positions" in r.text
+
+    r = client.post(f"/analysis/jobs/{running['id']}/cancel", headers=HX)
+    assert "Stopping" in r.text
+    assert jobs.cancel_requested(conn, running["id"])
+    queued_id = jobs.queued(conn)[0]["id"]
+    r = client.post(f"/analysis/jobs/{queued_id}/cancel", headers=HX)
+    assert "Removed from the queue" in r.text
+    assert jobs.queued(conn) == []
+
+
+def test_analysis_rejects_bad_input_and_works_without_js(env):
+    client, conn, *_ = env
+    r = client.post("/analysis/jobs", data={"window": "5y"})
+    assert r.status_code == 400 and "Pick a time window" in r.text
+    r = client.post("/analysis/jobs", data={"window": "all", "player": "nobody"}, headers=HX)
+    assert "No player named nobody" in r.text
+    r = client.post("/analysis/jobs", data={"window": "all"}, follow_redirects=False)
+    assert r.status_code == 303 and r.headers["location"] == "/analysis"
+    assert client.post("/analysis/jobs/999/cancel", headers=HX).text.count("No such job") == 1
+
+
+def test_duration_filter():
+    from chessmine.web.app import duration
+    assert [duration(x) for x in (None, 5, 125, 3720)] == ["–", "5s", "2m", "1h 2m"]

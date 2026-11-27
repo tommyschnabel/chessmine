@@ -40,4 +40,4 @@ EXPOSE 8000
 
 # Worker: `ingest` then `analyze`. Web UI: `web --host 0.0.0.0 --port 8000`.
 ENTRYPOINT ["python", "-m", "chessmine"]
-CMD ["ingest"]
+CMD ["serve"]

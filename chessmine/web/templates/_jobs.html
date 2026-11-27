@@ -1,0 +1,82 @@
+<div id="jobs" {% if current or queue %}hx-get="/analysis/jobs" hx-trigger="every 2s" hx-swap="outerHTML"{% endif %}>
+  {% if error %}<p class="flash bad" role="alert">{{ error }}</p>{% endif %}
+  {% if notice %}<p class="flash good" role="status">{{ notice }}</p>{% endif %}
+
+  <p class="muted">{{ games_analysed }} of {{ games_total }} games analysed.</p>
+
+  <h2>Running</h2>
+  {% if current %}
+    {% set total = current.total %}
+    {% set finished = current.done + current.failed %}
+    <div class="job">
+      <div class="job-head">
+        <strong>{{ current.scope }}{% if current.player %} · {{ current.player }}{% endif %}</strong>
+        <span class="muted small">#{{ current.id }}, {{ current.source }}, started {{ current.started_at | ago }}</span>
+        {% if current.cancel_requested %}
+          <span class="bad">Stopping after the games in progress…</span>
+        {% else %}
+          <form class="inline" method="post" action="/analysis/jobs/{{ current.id }}/cancel"
+                hx-post="/analysis/jobs/{{ current.id }}/cancel" hx-target="#jobs" hx-swap="outerHTML"
+                hx-confirm="Stop this analysis? Finished games are kept.">
+            <button type="submit" class="danger">Cancel</button>
+          </form>
+        {% endif %}
+      </div>
+      {% if total is none %}
+        <p class="muted"><span class="spinner" aria-hidden="true"></span> Finding games to analyse…</p>
+      {% else %}
+        <progress max="{{ [total, 1] | max }}" value="{{ finished }}"></progress>
+        <p class="small">
+          {{ finished }} / {{ total }} games
+          {% if total %}({{ (100 * finished / total) | round(1) }}%){% endif %}
+          {% if current.failed %}· <span class="bad">{{ current.failed }} failed</span>{% endif %}
+          {% if rate %}· {{ rate | round(1) }} games/min · ~{{ eta | duration }} left{% endif %}
+          · {{ current.positions }} positions searched
+        </p>
+      {% endif %}
+    </div>
+  {% else %}
+    <p class="muted">Nothing running.</p>
+  {% endif %}
+
+  <h2>Queue</h2>
+  {% if queue %}
+  <table>
+    <thead><tr><th>#</th><th>Games</th><th>Player</th><th>From</th><th>Queued</th><th></th></tr></thead>
+    <tbody>
+    {% for j in queue %}
+      <tr>
+        <td>{{ j.id }}</td><td>{{ j.scope }}</td><td>{{ j.player or "everyone" }}</td>
+        <td>{{ j.source }}</td><td>{{ j.created_at | ago }}</td>
+        <td class="actions">
+          <form class="inline" method="post" action="/analysis/jobs/{{ j.id }}/cancel"
+                hx-post="/analysis/jobs/{{ j.id }}/cancel" hx-target="#jobs" hx-swap="outerHTML">
+            <button type="submit" class="danger">Remove</button>
+          </form>
+        </td>
+      </tr>
+    {% endfor %}
+    </tbody>
+  </table>
+  {% else %}
+    <p class="muted">Queue is empty.</p>
+  {% endif %}
+
+  {% if recent %}
+  <h2>Recent</h2>
+  <table>
+    <thead><tr><th>#</th><th>Games</th><th>Player</th><th>Status</th><th class="num">Analysed</th><th>Took</th><th>Finished</th></tr></thead>
+    <tbody>
+    {% for j in recent %}
+      <tr>
+        <td>{{ j.id }}</td><td>{{ j.scope }}</td><td>{{ j.player or "everyone" }}</td>
+        <td class="{{ 'bad' if j.status == 'failed' else '' }}" {% if j.error %}title="{{ j.error }}"{% endif %}>{{ j.status }}</td>
+        <td class="num">{% if j.total is not none %}{{ j.done }} / {{ j.total }}{% else %}–{% endif %}</td>
+        <td>{% if j.started_at %}{{ (j.finished_at - j.started_at) | duration }}{% else %}–{% endif %}</td>
+        <td>{{ j.finished_at | ago }}</td>
+      </tr>
+    {% endfor %}
+    </tbody>
+  </table>
+  {% endif %}
+</div>
