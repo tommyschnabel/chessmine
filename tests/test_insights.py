@@ -1,0 +1,166 @@
+import chess
+import pytest
+
+from chessmine import analysis, db, features, insights, openings
+from chessmine.config import Account
+
+from .test_analysis import HANG_QUEEN, SHARED_OPENING, add, conn, make_game, run  # noqa: F401
+
+# White hangs the queen a different way in the same position as HANG_QUEEN
+# before move 3: 3. Qxf6?? gxf6 is a different wrong move from 3. Qh5??.
+HANG_QUEEN_2 = """[Event "t"]
+[Result "0-1"]
+
+1. e4 e5 2. Qf3 Nf6 3. Qxf6 gxf6 0-1
+"""
+
+
+# --- features ---------------------------------------------------------------
+
+
+def test_base_seconds():
+    assert features.base_seconds("180+2") == 180
+    assert features.base_seconds("300") == 300
+    assert features.base_seconds("1/86400") is None
+    assert features.base_seconds(None) is None
+
+
+def test_phase():
+    assert features.phase(chess.Board(), 0) == "opening"
+    assert features.phase(chess.Board(), 20) == "middlegame"
+    assert features.phase(chess.Board("4k3/8/8/8/8/8/8/R3K3 w - - 0 1"), 60) == "endgame"
+    # Back rank cleared early: middlegame before ply 20.
+    b = chess.Board("4k3/pppppppp/8/8/8/8/PPPPPPPP/4K3 w - - 0 1")
+    assert features.phase(b, 4) == "endgame"
+
+
+def test_move_features():
+    key = analysis.fen_key(chess.Board())
+    f = features.move_features(fen_key=key, move_uci="g1f3", ply=0, clock=10, base=180,
+                               win_before=50, win_after=20, cls="blunder")
+    assert f == {"phase": "opening", "piece": "N", "time_trouble": 1, "decisive": 1}
+    f = features.move_features(fen_key=key, move_uci="e2e4", ply=0, clock=None, base=180,
+                               win_before=5, win_after=1, cls="blunder")
+    assert (f["time_trouble"], f["decisive"], f["piece"]) == (None, 0, "P")
+    f = features.move_features(fen_key=key, move_uci="e2e4", ply=0, clock=100, base=None,
+                               win_before=99, win_after=95, cls="mistake")
+    assert (f["time_trouble"], f["decisive"]) == (None, 0)  # still clearly winning
+
+
+# --- openings ---------------------------------------------------------------
+
+
+def moves(uci):
+    return [chess.Move.from_uci(m) for m in uci.split()]
+
+
+def test_identify_names_deepest_book_position():
+    o = openings.identify(moves("e2e4 c7c5 g1f3 d7d6 d2d4 c5d4 f3d4 g8f6 b1c3 a7a6"))
+    assert (o.eco, o.name, o.family, o.ply) == (
+        "B90", "Sicilian Defense: Najdorf Variation", "Sicilian Defense", 10)
+    assert openings.identify(moves("d2d4 e7e5")).name == "Englund Gambit"
+    assert openings.identify([]) is None
+
+
+def test_identify_handles_transpositions():
+    a = openings.identify(moves("g1f3 d7d5 d2d4"))
+    b = openings.identify(moves("d2d4 d7d5 g1f3"))
+    assert a.name == b.name
+
+
+def test_label_games(conn):
+    add(conn, make_game("g1", HANG_QUEEN), make_game("g2", "not a pgn"))
+    conn.commit()
+    assert openings.label_games(conn) == 2
+    rows = dict(conn.execute("SELECT site_game_id, book_family FROM games").fetchall())
+    assert rows["g1"] == "King's Pawn Game"  # : Napoleon Attack
+    assert rows["g2"] is None
+    assert openings.label_games(conn) == 0  # nothing left to do
+
+
+# --- analysis fills the features --------------------------------------------
+
+
+def test_analysis_and_reclassify_fill_features(conn, monkeypatch):
+    add(conn, make_game("g1", HANG_QUEEN))
+    run(conn, [])
+    row = conn.execute("SELECT * FROM moves WHERE move_san = 'Qh5'").fetchone()
+    assert (row["phase"], row["piece"], row["class"], row["decisive"]) == (
+        "opening", "Q", "blunder", 1)
+    conn.execute("UPDATE moves SET phase = NULL, piece = NULL")
+    conn.execute("UPDATE game_analysis SET classify_version = 1")
+    conn.commit()
+    assert analysis.reclassify(conn, analysis.analysis_key(16)) == 1
+    row = conn.execute("SELECT * FROM moves WHERE move_san = 'Qh5'").fetchone()
+    assert (row["phase"], row["piece"]) == ("opening", "Q")
+
+
+# --- insights ---------------------------------------------------------------
+
+
+@pytest.fixture
+def mined(conn):
+    db.add_web_account(conn, Account("chesscom", "other", "someone"))
+    add(conn, make_game("g1", HANG_QUEEN), make_game("g2", HANG_QUEEN),
+        make_game("g3", HANG_QUEEN_2), make_game("g4", SHARED_OPENING))
+    db.insert_game(conn, 2, make_game("x1", HANG_QUEEN))  # another player's
+    conn.commit()
+    run(conn, [])
+    openings.label_games(conn)
+    return conn
+
+
+def test_repeats_find_same_move_in_same_position(mined):
+    f = insights.Filter(player="me")
+    rows = insights.repeats(mined, f)
+    assert len(rows) == 1
+    r = rows[0]
+    assert (r["move_san"], r["games"], r["reached"], r["kind"]) == ("Qh5", 2, 4, "blunder")
+    assert r["best_san"] and r["avg_loss"] > 30
+    # Every player together: the other player's game counts too.
+    assert insights.repeats(mined, insights.Filter())[0]["games"] == 3
+    assert insights.repeats(mined, f, min_games=3) == []
+
+
+def test_trouble_spots_group_different_wrong_moves(mined):
+    rows = insights.trouble_spots(mined, insights.Filter(player="me"))
+    assert len(rows) == 1
+    # The material-only fake engine also dislikes 3. Nc3 (it leaves e4 hanging).
+    assert set(rows[0]["moves_played"].split(",")) == {"Qh5", "Qxf6", "Nc3"}
+    assert (rows[0]["games"], rows[0]["reached"]) == (4, 4)
+
+
+def test_position_detail(mined):
+    key = insights.repeats(mined, insights.Filter(player="me"))[0]["fen_key"]
+    p = insights.position(mined, insights.Filter(player="me"), key)
+    assert {m["move_san"]: m["games"] for m in p["moves"]} == {"Qh5": 2, "Qxf6": 1, "Nc3": 1}
+    assert len(p["games"]) == 4
+
+
+def test_openings_and_breakdown(mined):
+    f = insights.Filter(player="me")
+    rows = insights.openings(mined, f, min_games=1)
+    assert [(r["line"], r["color"], r["games"]) for r in rows] == [("King's Pawn Game", "white", 4)]
+    assert rows[0]["analysed"] == 4 and rows[0]["bad_per_game"] > 0
+    assert insights.opening_variations(mined, f, "King's Pawn Game", "white")[0]["line"] == (
+        "King's Pawn Game: Napoleon Attack")
+    phases = {r["bucket"]: r for r in insights.breakdown(mined, f, "phase")}
+    assert set(phases) == {"opening"}
+    assert phases["opening"]["bad"] == 4
+    assert insights.breakdown(mined, insights.Filter(player="me", color="black"), "phase") == []
+
+
+def test_summary_trend_and_game(mined):
+    f = insights.Filter(player="me")
+    s = insights.summary(mined, f)
+    assert s["games"] == 4 and s["bad_per_game"] == pytest.approx(1.0)
+    assert sum(r["games"] for r in insights.trend(mined, f)) == 4
+    g = insights.game(mined, 1)
+    assert g["game"]["site_game_id"] == "g1" and 4 in g["moves"]
+    assert insights.game(mined, 999) is None
+
+
+def test_filters_inaccuracies_and_rated(mined):
+    assert insights.summary(mined, insights.Filter(rated=True))["games"] == 5
+    assert insights.summary(mined, insights.Filter(time_class="bullet"))["games"] == 0
+    assert insights.summary(mined, insights.Filter(days=1))["games"] == 0  # played in 1970

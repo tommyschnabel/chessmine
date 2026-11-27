@@ -14,7 +14,7 @@ from collections.abc import Callable
 
 import requests
 
-from . import analysis, db, ingest, jobs
+from . import analysis, db, ingest, jobs, openings
 from .config import Config
 from .sources.common import new_session
 
@@ -56,6 +56,9 @@ class Worker:
         report = ingest.sync_all(self.conn, self.session_factory(), self.cfg)
         log.info("ingest: %d new games, %d accounts failed",
                  sum(report.added.values()), len(report.errors))
+        labelled = openings.label_games(self.conn)
+        if labelled:
+            log.info("named the opening of %d games", labelled)
         key = analysis.analysis_key(self.cfg.analysis_depth)
         since = jobs.since_for(self.years)
         if analysis.count_pending(self.conn, key, since=since):

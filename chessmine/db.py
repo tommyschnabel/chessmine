@@ -18,7 +18,7 @@ from collections.abc import Iterable
 from .config import Account
 from .sources.common import Game
 
-SCHEMA_VERSION = 5
+SCHEMA_VERSION = 6
 
 SCHEMA = """
 CREATE TABLE IF NOT EXISTS accounts (
@@ -61,6 +61,12 @@ CREATE TABLE IF NOT EXISTS games (
     pgn             TEXT NOT NULL,
     has_evals       INTEGER NOT NULL DEFAULT 0, -- PGN carries site engine evals
     site_judgements TEXT,                       -- lichess's judgements, JSON {ply: class}
+    -- opening from lichess's chess-openings book; see openings.py
+    book_eco        TEXT,
+    book_name       TEXT,
+    book_family     TEXT,                       -- name before the ':'
+    book_ply        INTEGER,                    -- plies until the game left the book
+    opening_version INTEGER,
     UNIQUE (account_id, site_game_id)
 );
 
@@ -117,10 +123,18 @@ CREATE TABLE IF NOT EXISTS moves (
     accuracy    REAL NOT NULL,
     class       TEXT CHECK (class IN ('inaccuracy', 'mistake', 'blunder')),
     clock       REAL,                   -- seconds left after the move
+    -- context for the insight queries; see features.py
+    phase        TEXT,                  -- opening | middlegame | endgame
+    piece        TEXT,                  -- P N B R Q K
+    time_trouble INTEGER,               -- 1 if clock < 10% of base; NULL if untimed
+    decisive     INTEGER,               -- mistake/blunder while the game was in the balance
     PRIMARY KEY (game_id, ply)
 );
 
 CREATE INDEX IF NOT EXISTS moves_fen ON moves (fen_key, move_uci);
+CREATE INDEX IF NOT EXISTS moves_class ON moves (class) WHERE class IS NOT NULL;
+CREATE INDEX IF NOT EXISTS games_book_family ON games (book_family);
+CREATE INDEX IF NOT EXISTS games_played_at ON games (played_at);
 
 -- Analysis runs, queued from the web UI, the CLI or the worker's schedule and
 -- executed one at a time by the worker. Setting cancel_requested asks a
@@ -159,6 +173,17 @@ MIGRATIONS: dict[int, list[str]] = {
     3: [],  # new tables only; SCHEMA creates them
     4: ["ALTER TABLE games ADD COLUMN site_judgements TEXT"],
     5: [],  # analysis_jobs; SCHEMA creates it
+    6: [
+        "ALTER TABLE moves ADD COLUMN phase TEXT",
+        "ALTER TABLE moves ADD COLUMN piece TEXT",
+        "ALTER TABLE moves ADD COLUMN time_trouble INTEGER",
+        "ALTER TABLE moves ADD COLUMN decisive INTEGER",
+        "ALTER TABLE games ADD COLUMN book_eco TEXT",
+        "ALTER TABLE games ADD COLUMN book_name TEXT",
+        "ALTER TABLE games ADD COLUMN book_family TEXT",
+        "ALTER TABLE games ADD COLUMN book_ply INTEGER",
+        "ALTER TABLE games ADD COLUMN opening_version INTEGER",
+    ],
 }
 
 
@@ -190,6 +215,12 @@ def migrate(conn: sqlite3.Connection) -> None:
         with conn:
             for target in range(version + 1, SCHEMA_VERSION + 1):
                 for stmt in MIGRATIONS[target]:
+                    table = stmt.split()[2] if stmt.startswith("ALTER TABLE") else None
+                    if table and not conn.execute(
+                        "SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = ?",
+                        (table,),
+                    ).fetchone():
+                        continue  # added after this database's version; SCHEMA creates it whole
                     conn.execute(stmt)
     # Idempotent; on a migrated database it only adds new tables/indexes.
     conn.executescript(SCHEMA)

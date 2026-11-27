@@ -42,14 +42,14 @@ import chess
 import chess.engine
 import chess.pgn
 
-from . import db
+from . import db, features
 
 log = logging.getLogger(__name__)
 
 # Bump when how positions are evaluated changes: every game is re-analysed.
 EVAL_LOGIC_VERSION = 1
 # Bump when classification/accuracy from stored evals changes: cheap, no engine.
-CLASSIFY_VERSION = 1
+CLASSIFY_VERSION = 2  # 2: phase/piece/time_trouble/decisive
 
 CP_CEILING = 1000  # lila clamps centipawns here before computing win%
 
@@ -258,7 +258,12 @@ def judge(cp_before: int, mate_before: int, cp_after: int, mate_after: int) -> d
 
 
 def analyze_game(
-    game_id: int, pgn: str, color_name: str, evaluator: Evaluator, cache: PositionCache
+    game_id: int,
+    pgn: str,
+    color_name: str,
+    evaluator: Evaluator,
+    cache: PositionCache,
+    base: int | None = None,
 ) -> GameResult:
     result = GameResult(game_id)
     game = chess.pgn.read_game(io.StringIO(pgn))
@@ -298,17 +303,24 @@ def analyze_game(
         after = evaluate(board)
         cp_b, mate_b = before.pov_cp(color), before.pov_mate(color)
         cp_a, mate_a = after.pov_cp(color), after.pov_mate(color)
-        result.moves.append(
-            {
-                "ply": ply, "fen_key": key, "move_uci": move.uci(), "move_san": san,
-                "best_uci": before.best, "best_san": best_san,
-                "cp_before": cp_b, "mate_before": mate_b,
-                "cp_after": cp_a, "mate_after": mate_a,
-                "clock": node.clock(),
-                **judge(cp_b, mate_b, cp_a, mate_a),
-            }
-        )
+        move_row = {
+            "ply": ply, "fen_key": key, "move_uci": move.uci(), "move_san": san,
+            "best_uci": before.best, "best_san": best_san,
+            "cp_before": cp_b, "mate_before": mate_b,
+            "cp_after": cp_a, "mate_after": mate_a,
+            "clock": node.clock(),
+            **judge(cp_b, mate_b, cp_a, mate_a),
+        }
+        move_row.update(_features(move_row, base))
+        result.moves.append(move_row)
     return result
+
+
+def _features(m: dict, base: int | None) -> dict:
+    return features.move_features(
+        fen_key=m["fen_key"], move_uci=m["move_uci"], ply=m["ply"], clock=m["clock"],
+        base=base, win_before=m["win_before"], win_after=m["win_after"], cls=m["class"],
+    )
 
 
 # --- storage -----------------------------------------------------------------
@@ -316,7 +328,7 @@ def analyze_game(
 MOVE_COLUMNS = (
     "ply", "fen_key", "move_uci", "move_san", "best_uci", "best_san", "cp_before",
     "mate_before", "cp_after", "mate_after", "win_before", "win_after", "accuracy",
-    "class", "clock",
+    "class", "clock", "phase", "piece", "time_trouble", "decisive",
 )
 
 
@@ -379,19 +391,28 @@ def reclassify(conn: sqlite3.Connection, eval_key: str) -> int:
         )
     ]
     for game_id in ids:
+        (time_control,) = conn.execute(
+            "SELECT time_control FROM games WHERE id = ?", (game_id,)
+        ).fetchone()
+        base = features.base_seconds(time_control)
         rows = conn.execute(
-            "SELECT ply, cp_before, mate_before, cp_after, mate_after FROM moves "
-            "WHERE game_id = ? ORDER BY ply",
+            "SELECT ply, fen_key, move_uci, clock, cp_before, mate_before, cp_after, mate_after "
+            "FROM moves WHERE game_id = ? ORDER BY ply",
             (game_id,),
         ).fetchall()
-        moves = [{"ply": r["ply"], **judge(r["cp_before"], r["mate_before"],
-                                           r["cp_after"], r["mate_after"])} for r in rows]
+        moves = []
+        for r in rows:
+            m = dict(r) | judge(r["cp_before"], r["mate_before"], r["cp_after"], r["mate_after"])
+            m.update(_features(m, base))
+            moves.append(m)
         summary = _summary(moves)
         with conn:
             conn.executemany(
-                "UPDATE moves SET win_before = ?, win_after = ?, accuracy = ?, class = ? "
+                "UPDATE moves SET win_before = ?, win_after = ?, accuracy = ?, class = ?, "
+                "phase = ?, piece = ?, time_trouble = ?, decisive = ? "
                 "WHERE game_id = ? AND ply = ?",
-                [(m["win_before"], m["win_after"], m["accuracy"], m["class"], game_id, m["ply"])
+                [(m["win_before"], m["win_after"], m["accuracy"], m["class"], m["phase"],
+                  m["piece"], m["time_trouble"], m["decisive"], game_id, m["ply"])
                  for m in moves],
             )
             conn.execute(
@@ -435,7 +456,7 @@ def pending_games(
     Newest first, so any run works backwards from today and the games that
     matter most are done first.
     """
-    query, args = _pending_query("g.id, g.pgn, g.color", eval_key, player, since)
+    query, args = _pending_query("g.id, g.pgn, g.color, g.time_control", eval_key, player, since)
     query += " ORDER BY g.played_at DESC, g.id DESC"
     if limit:
         query += " LIMIT ?"
@@ -545,14 +566,15 @@ def analyze(
         return ev
 
     def work(row: sqlite3.Row) -> tuple[GameResult, str]:
+        base = features.base_seconds(row["time_control"])
         try:
             ev = evaluator()
-            return analyze_game(row["id"], row["pgn"], row["color"], ev, cache), ev.name
+            return analyze_game(row["id"], row["pgn"], row["color"], ev, cache, base), ev.name
         except chess.engine.EngineTerminatedError:
             # Engine died: start a fresh one and retry this game once.
             local.evaluator = None
             ev = evaluator()
-            return analyze_game(row["id"], row["pgn"], row["color"], ev, cache), ev.name
+            return analyze_game(row["id"], row["pgn"], row["color"], ev, cache, base), ev.name
 
     try:
         with ThreadPoolExecutor(max_workers=workers) as pool:

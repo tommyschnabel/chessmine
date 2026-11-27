@@ -37,6 +37,16 @@ def main(argv: list[str] | None = None) -> int:
 
     sub.add_parser("accounts", help="list tracked accounts and game counts")
 
+    p_rep = sub.add_parser("report", help="repeated mistakes, openings and where mistakes happen")
+    p_rep.add_argument("--player")
+    p_rep.add_argument("--time-class", choices=["bullet", "blitz", "rapid", "classical", "daily"])
+    p_rep.add_argument("--color", choices=["white", "black"])
+    p_rep.add_argument("--days", type=int, help="only games from the last N days")
+    p_rep.add_argument("--decisive", action="store_true",
+                       help="only mistakes made while the game was in the balance")
+    p_rep.add_argument("--inaccuracies", action="store_true", help="count inaccuracies too")
+    p_rep.add_argument("--top", type=int, default=15)
+
     p_web = sub.add_parser("web", help="run the web UI")
     p_web.add_argument("--host", default="127.0.0.1")
     p_web.add_argument("--port", type=int, default=8000)
@@ -62,6 +72,8 @@ def main(argv: list[str] | None = None) -> int:
         ingest.sync_all(conn, new_session(), cfg, player=args.player)
     elif args.command == "analyze":
         return run_analyze(cfg, conn, args)
+    elif args.command == "report":
+        return run_report(cfg, conn, args)
     elif args.command == "validate":
         return run_validate(cfg, conn)
     elif args.command == "accounts":
@@ -133,6 +145,53 @@ def run_analyze(cfg: config.Config, conn, args) -> int:
         report.positions_searched, report.seconds,
     )
     return 1 if report.failed else 0
+
+
+def run_report(cfg: config.Config, conn, args) -> int:
+    from . import insights, openings
+
+    labelled = openings.label_games(conn)
+    if labelled:
+        print(f"named the opening of {labelled} games")
+    analysis.reclassify(conn, analysis.analysis_key(cfg.analysis_depth))
+    f = insights.Filter(
+        player=args.player, time_class=args.time_class, color=args.color, days=args.days,
+        decisive=args.decisive,
+        classes=insights.ALL_BAD if args.inaccuracies else insights.BAD,
+        eval_key=analysis.analysis_key(cfg.analysis_depth),
+    )
+    s = insights.summary(conn, f)
+    if not s["games"]:
+        print("no analysed games match")
+        return 1
+    print(f"{s['games']} analysed games: accuracy {s['accuracy']:.1f}%, score {100 * s['score']:.0f}%, "
+          f"{s['bad_per_game']:.2f} mistakes/game ({s['blunders']:.2f} blunders)\n")
+
+    print("REPEATED MISTAKES (same position, same move)")
+    print(f"  {'move':<8}{'best':<8}{'games':>9}{'avg loss':>10}{'ply':>5}  kind")
+    for r in insights.repeats(conn, f, limit=args.top):
+        print(f"  {r['move_san']:<8}{r['best_san'] or '?':<8}{r['games']:>4}/{r['reached']:<4}"
+              f"{r['avg_loss']:>10.1f}{r['ply']:>5}  {r['kind']}")
+
+    print("\nTROUBLE SPOTS (same position, different wrong moves)")
+    for r in insights.trouble_spots(conn, f, limit=min(args.top, 10)):
+        print(f"  ply {r['ply']:>3}: {r['games']}/{r['reached']} games wrong, played "
+              f"{r['moves_played']}; best {r['best_san']}")
+
+    print("\nOPENINGS")
+    print(f"  {'opening':<34}{'color':<7}{'games':>6}{'score':>7}{'acc':>6}{'opening loss':>14}")
+    for r in insights.openings(conn, f)[: args.top]:
+        acc = f"{r['accuracy']:.1f}" if r["accuracy"] else "-"
+        loss = f"{r['opening_loss']:.1f}" if r["opening_loss"] is not None else "-"
+        print(f"  {r['line'][:33]:<34}{r['color']:<7}{r['games']:>6}{100 * r['score']:>6.0f}%"
+              f"{acc:>6}{loss:>14}")
+
+    for dim in ("phase", "time_trouble", "piece", "time_class"):
+        cells = ", ".join(
+            f"{r['bucket']}: {r['bad_per_100']:.1f}" for r in insights.breakdown(conn, f, dim)
+        )
+        print(f"\nmistakes per 100 moves by {dim}: {cells}")
+    return 0
 
 
 def run_validate(cfg: config.Config, conn) -> int:
