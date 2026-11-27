@@ -92,9 +92,23 @@ class SyncRunner:
             log.exception("sync failed")
             return ingest.Report(errors={"sync": str(exc)})
 
+    def resume(self, conn) -> list[int]:
+        """At startup: accounts added from the web that never finished a sync
+        (e.g. the container restarted mid-way through the first one) are
+        synced again, and their analysis queued after, as if just added."""
+        ids = [r["id"] for r in db.list_accounts(conn)
+               if r["source"] == "web" and r["last_run"] is None]
+        if ids:
+            log.info("resuming first sync of accounts %s", ids)
+            self.start(ids, analyze=True)
+        return ids
+
     def _queue_analysis(self, conn, ids: list[int] | None) -> None:
+        synced = {r["id"] for r in db.list_accounts(conn) if r["last_run"] is not None}
         with self._lock:
             due = self._analyze_after if ids is None else self._analyze_after & set(ids)
+            # One whose sync failed stays pending until a sync of it works.
+            due = due & synced
             self._analyze_after -= due
         years = self.cfg.analysis_since_years or None
         for account_id in sorted(due):

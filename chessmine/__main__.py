@@ -89,12 +89,15 @@ def main(argv: list[str] | None = None) -> int:
 
 def run_web(cfg: config.Config, args) -> int:
     import threading
+    from contextlib import closing
 
     import uvicorn
 
     from .web.app import create_app
 
     app = create_app(cfg)
+    with closing(db.connect(cfg.db_path)) as conn:
+        app.state.runner.resume(conn)
     if args.command == "serve":
         from .worker import Worker
 

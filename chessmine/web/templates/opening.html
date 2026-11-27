@@ -16,7 +16,7 @@
 <div class="cols">
   <section>
     <h2>Variations</h2>
-    <table class="list">
+    <div class="scroll-x"><table class="list">
       <thead><tr><th>Line</th><th class="num">Games</th><th class="num">Score</th><th class="num">Out of book</th></tr></thead>
       <tbody>
       {% for r in variations %}
@@ -25,7 +25,7 @@
           <td class="num">{{ r.exit_win|pct }}</td></tr>
       {% endfor %}
       </tbody>
-    </table>
+    </table></div>
   </section>
   <section>
     <h2>Mistakes you repeat here</h2>
@@ -33,13 +33,13 @@
     {% else %}<p class="muted">None repeated in 2+ games.</p>{% endif %}
     {% if spots %}
     <h2>Trouble spots</h2>
-    <table class="list">
+    <div class="scroll-x"><table class="list">
       <thead><tr><th>Moves you played</th><th>Best</th><th class="num">Games</th></tr></thead>
       <tbody>{% for r in spots %}
         <tr><td><a href="{{ url('/position', fen=r.fen_key) }}"><span class="muted">{{ r.ply|move_no }}</span> {{ r.moves_played.replace(",", ", ") }}</a></td>
           <td class="good">{{ r.best_san or "?" }}</td><td class="num">{{ r.games }} / {{ r.reached }}</td></tr>
       {% endfor %}</tbody>
-    </table>
+    </table></div>
     {% endif %}
   </section>
 </div>

@@ -5,9 +5,9 @@
   {% if notice %}<p class="flash good" role="status">{{ notice }}</p>{% endif %}
 
   {% if players %}
-  <table>
+  <div class="scroll-x"><table>
     <thead>
-      <tr><th>Site</th><th>Username</th><th class="num">Games</th><th>Last synced</th><th>Player</th><th></th></tr>
+      <tr><th>Site</th><th>Username</th><th class="num">Games</th><th class="opt">Last synced</th><th>Player</th><th></th></tr>
     </thead>
     {% for player, rows in players %}
     <tbody>
@@ -17,7 +17,7 @@
         <td>{{ site_names[a.site] }}</td>
         <td><a href="{{ profile_urls[a.site].format(a.username) }}" target="_blank" rel="noopener">{{ a.username }}</a></td>
         <td class="num">{{ a.games }}</td>
-        <td>
+        <td class="opt">
           {{ a.last_run | ago }}
           {% if a.last_error %}<div class="bad small" title="{{ a.last_error }}">last sync failed</div>{% endif %}
         </td>
@@ -50,7 +50,7 @@
       {% endfor %}
     </tbody>
     {% endfor %}
-  </table>
+  </table></div>
   {% else %}
   <p class="muted">No accounts yet. Add one below.</p>
   {% endif %}

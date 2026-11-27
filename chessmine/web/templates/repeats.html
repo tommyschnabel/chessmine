@@ -17,7 +17,7 @@ Games column: times you went wrong / times you reached the position.</p>
 {% if not rows %}
   <p class="muted">Nothing here with these filters.</p>
 {% elif tab == "spots" %}
-<table class="list">
+<div class="scroll-x"><table class="list">
   <thead><tr><th>Moves you played</th><th>Best</th><th class="num">Games</th><th class="num">Avg loss</th></tr></thead>
   <tbody>
   {% for r in rows %}
@@ -29,7 +29,7 @@ Games column: times you went wrong / times you reached the position.</p>
     </tr>
   {% endfor %}
   </tbody>
-</table>
+</table></div>
 {% else %}
   {% include "_repeat_rows.html" %}
 {% endif %}

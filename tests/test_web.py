@@ -264,3 +264,29 @@ def test_analysis_queue_by_account_or_player(env):
     assert "No such account" in r.text
     r = client.post("/analysis/jobs", data={"window": "1y", "games_of": "bogus"}, headers=HX)
     assert "Pick whose games" in r.text
+
+
+def test_new_account_waits_for_a_successful_sync_before_analysis(env):
+    client, conn, session, runner, run_spawned = env
+    session.routes[ALICE_GAMES] = FakeResponse(status_code=403)
+    client.post("/accounts", data={"site": "lichess", "username": "AliceChess"}, headers=HX)
+    run_spawned()
+    assert jobs.queued(conn) == []
+    session.routes[ALICE_GAMES] = FakeResponse(lines=[lichess_game(white="AliceChess")])
+    runner.start()  # e.g. Sync all, once the site is back
+    run_spawned()
+    assert len(jobs.queued(conn)) == 1
+
+
+def test_restart_resumes_first_sync_of_new_accounts(env, tmp_path):
+    client, conn, session, runner, run_spawned = env
+    client.post("/accounts", data={"site": "lichess", "username": "AliceChess"}, headers=HX)
+    # The container restarts before the sync runs: a fresh runner, same DB.
+    spawned = []
+    fresh = SyncRunner(runner.cfg, lambda: session, spawn=spawned.append)
+    assert fresh.resume(conn) == [accounts(conn)[("lichess", "AliceChess")]["id"]]
+    while spawned:
+        spawned.pop(0)()
+    assert accounts(conn)[("lichess", "AliceChess")]["games"] == 1
+    assert len(jobs.queued(conn)) == 1
+    assert fresh.resume(conn) == []  # env accounts and synced ones are left alone

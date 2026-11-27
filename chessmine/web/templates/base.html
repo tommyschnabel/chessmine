@@ -11,12 +11,13 @@
   <header>
     <a class="brand" href="/">chessmine</a>
     {% set q = url("") if url is defined else "" %}
-    <nav>
+    <nav class="results">
       <a href="/{{ q }}">Overview</a>
       <a href="/repeats{{ q }}">Repeats</a>
       <a href="/openings{{ q }}">Openings</a>
       <a href="/patterns{{ q }}">Patterns</a>
-      <span class="nav-gap"></span>
+    </nav>
+    <nav class="admin">
       <a href="/analysis">Analysis</a>
       <a href="/accounts">Accounts</a>
     </nav>

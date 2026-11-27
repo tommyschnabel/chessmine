@@ -77,7 +77,10 @@ live in the `analysis_jobs` table and run one at a time, oldest first, each
 working backwards from today. Cancelling a running job stops it within a
 couple of seconds: games not yet started are dropped, games on the engines
 are finished and saved. A job interrupted by a restart is requeued and
-carries on, since finished games are never redone. Judgements use lichess's
+carries on as soon as the container is back (the hourly sync runs on its
+own thread, so it never holds up the queue), and finished games are never
+redone. An account added just before a restart has its first sync and
+analysis picked up again at startup. Judgements use lichess's
 formulas and thresholds; see [PLAN.md](PLAN.md#analysis-milestone-2).
 
 ## Results

@@ -10,10 +10,10 @@
     <h2>{{ sec.title }}</h2>
     {{ sec.chart }}
     <details><summary class="small muted">Table</summary>
-      <table class="list">
-        <thead><tr><th></th><th class="num">Moves</th><th class="num">Mistakes</th><th class="num">Blunders</th><th class="num">Accuracy</th></tr></thead>
-        <tbody>{% for r in sec.rows %}<tr><td>{{ r.name }}</td><td class="num">{{ r.moves }}</td><td class="num">{{ r.bad }}</td><td class="num">{{ r.blunders }}</td><td class="num">{{ "%.1f"|format(r.accuracy) }}</td></tr>{% endfor %}</tbody>
-      </table>
+      <div class="scroll-x"><table class="list">
+        <thead><tr><th></th><th class="num opt">Moves</th><th class="num">Mistakes</th><th class="num">Blunders</th><th class="num">Accuracy</th></tr></thead>
+        <tbody>{% for r in sec.rows %}<tr><td>{{ r.name }}</td><td class="num opt">{{ r.moves }}</td><td class="num">{{ r.bad }}</td><td class="num">{{ r.blunders }}</td><td class="num">{{ "%.1f"|format(r.accuracy) }}</td></tr>{% endfor %}</tbody>
+      </table></div>
     </details>
   </section>
 {% endfor %}
@@ -26,9 +26,9 @@
 <h2>Score by month</h2>
 {{ score_chart }}
 <details><summary class="small muted">Table</summary>
-  <table class="list">
+  <div class="scroll-x"><table class="list">
     <thead><tr><th>Month</th><th class="num">Games</th><th class="num">Accuracy</th><th class="num">Mistakes / game</th><th class="num">Score</th></tr></thead>
     <tbody>{% for t in trend %}<tr><td>{{ t.month }}</td><td class="num">{{ t.games }}</td><td class="num">{{ "%.1f"|format(t.accuracy) }}</td><td class="num">{{ "%.2f"|format(t.bad_per_game) }}</td><td class="num">{{ (100 * t.score)|pct }}</td></tr>{% endfor %}</tbody>
-  </table>
+  </table></div>
 </details>
 {% endblock %}

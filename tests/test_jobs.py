@@ -210,3 +210,25 @@ def test_account_job_analyses_only_that_account(conn, cfg, monkeypatch):
     worker = make_worker(cfg, monkeypatch)
     assert worker.run_job()
     assert analysed(conn) == {"theirs"}
+
+
+def test_restart_resumes_running_and_queued_jobs(conn, cfg, monkeypatch):
+    first, _ = jobs.enqueue(conn, years=1)
+    second, _ = jobs.enqueue(conn, years=None)
+    jobs.claim_next(conn)  # the first was mid-run when the process died
+    w = make_worker(cfg, monkeypatch)  # a fresh worker = startup
+    assert jobs.queued(conn)[0]["id"] == first
+    # The schedule thread would block forever; jobs must still run.
+    hang = threading.Event()
+    monkeypatch.setattr(Worker, "scheduled_pass", lambda self: hang.wait())
+    stop = threading.Event()
+    t = threading.Thread(target=w.run_forever, args=(stop, 0.01))
+    t.start()
+    deadline = time.monotonic() + 10
+    while time.monotonic() < deadline and len(jobs.recent(conn)) < 2:
+        time.sleep(0.02)
+    stop.set()
+    hang.set()
+    t.join(5)
+    assert [(j["id"], j["status"]) for j in jobs.recent(conn)] == [(second, "done"), (first, "done")]
+    assert analysed(conn) == {"new", "mid", "old"}

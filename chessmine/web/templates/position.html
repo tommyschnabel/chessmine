@@ -10,7 +10,7 @@
   </div>
   <div class="side">
     <h2>What you played here</h2>
-    <table class="list">
+    <div class="scroll-x"><table class="list">
       <thead><tr><th>Move</th><th class="num">Games</th><th class="num">Avg loss</th><th class="num">Score</th></tr></thead>
       <tbody>
       {% for m in moves %}
@@ -23,10 +23,10 @@
         </tr>
       {% endfor %}
       </tbody>
-    </table>
+    </table></div>
     <p class="small">Engine's choice: <strong class="good">{{ best_san or "?" }}</strong></p>
     <h2>Games</h2>
-    <table class="list">
+    <div class="scroll-x"><table class="list">
       <thead><tr><th>Date</th><th>Opponent</th><th>Move</th><th>Result</th></tr></thead>
       <tbody>
       {% for g in games %}
@@ -38,7 +38,7 @@
         </tr>
       {% endfor %}
       </tbody>
-    </table>
+    </table></div>
   </div>
 </div>
 {% endblock %}

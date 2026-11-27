@@ -69,10 +69,14 @@ def line_chart(
     # X labels: at most ~8, always the first and last.
     every = max(1, round(len(pts) / 8))
     last = len(pts) - 1
-    for i, (x, _) in enumerate(pts):
-        # The last label always shows; drop a regular one that would collide with it.
-        if i == last or (i % every == 0 and (last - i) * step > 64):
-            parts.append(f'<text class="tick" x="{sx(i):.1f}" y="{height - 6}" text-anchor="middle">{escape(x)}</text>')
+    shown = [i for i in range(len(pts))
+             # The last label always shows; drop a regular one that would collide with it.
+             if i == last or (i % every == 0 and (last - i) * step > 64)]
+    for n, i in enumerate(reversed(shown)):
+        # Every other label, counting back from the last, is hidden on phones
+        # (class "alt"), where the text is relatively bigger.
+        cls = "tick alt" if n % 2 else "tick"
+        parts.append(f'<text class="{cls}" x="{sx(i):.1f}" y="{height - 6}" text-anchor="middle">{escape(pts[i][0])}</text>')
     path = " ".join(f"{'M' if i == 0 else 'L'}{sx(i):.1f},{sy(y):.1f}" for i, (_, y) in enumerate(pts))
     parts.append(f'<path class="series" d="{path}"/>')
     for i, (x, y) in enumerate(pts):
@@ -100,7 +104,7 @@ def bar_chart(
     hi = max(v for _, v, _ in rows) or 1
     plot_w = width - left - right
     parts = [
-        f'<svg class="chart" viewBox="0 0 {width} {height}" role="img" aria-label="{escape(label)}">'
+        f'<svg class="chart bars" viewBox="0 0 {width} {height}" role="img" aria-label="{escape(label)}">'
     ]
     for i, (name, v, detail) in enumerate(rows):
         y = gap + i * (bar_h + gap)

@@ -41,13 +41,13 @@
 
   <h2>Queue</h2>
   {% if queue %}
-  <table>
-    <thead><tr><th>#</th><th>Games</th><th>Whose</th><th>From</th><th>Queued</th><th></th></tr></thead>
+  <div class="scroll-x"><table>
+    <thead><tr><th>#</th><th>Games</th><th>Whose</th><th class="opt">From</th><th>Queued</th><th></th></tr></thead>
     <tbody>
     {% for j in queue %}
       <tr>
         <td>{{ j.id }}</td><td>{{ j.scope }}</td><td>{{ j | who }}</td>
-        <td>{{ j.source }}</td><td>{{ j.created_at | ago }}</td>
+        <td class="opt">{{ j.source }}</td><td>{{ j.created_at | ago }}</td>
         <td class="actions">
           <form class="inline" method="post" action="/analysis/jobs/{{ j.id }}/cancel"
                 hx-post="/analysis/jobs/{{ j.id }}/cancel" hx-target="#jobs" hx-swap="outerHTML">
@@ -57,26 +57,26 @@
       </tr>
     {% endfor %}
     </tbody>
-  </table>
+  </table></div>
   {% else %}
     <p class="muted">Queue is empty.</p>
   {% endif %}
 
   {% if recent %}
   <h2>Recent</h2>
-  <table>
-    <thead><tr><th>#</th><th>Games</th><th>Whose</th><th>Status</th><th class="num">Analysed</th><th>Took</th><th>Finished</th></tr></thead>
+  <div class="scroll-x"><table>
+    <thead><tr><th class="opt">#</th><th>Games</th><th>Whose</th><th>Status</th><th class="num">Analysed</th><th class="opt">Took</th><th>Finished</th></tr></thead>
     <tbody>
     {% for j in recent %}
       <tr>
-        <td>{{ j.id }}</td><td>{{ j.scope }}</td><td>{{ j | who }}</td>
+        <td class="opt">{{ j.id }}</td><td>{{ j.scope }}</td><td>{{ j | who }}</td>
         <td class="{{ 'bad' if j.status == 'failed' else '' }}" {% if j.error %}title="{{ j.error }}"{% endif %}>{{ j.status }}</td>
         <td class="num">{% if j.total is not none %}{{ j.done }} / {{ j.total }}{% else %}–{% endif %}</td>
-        <td>{% if j.started_at %}{{ (j.finished_at - j.started_at) | duration }}{% else %}–{% endif %}</td>
+        <td class="opt">{% if j.started_at %}{{ (j.finished_at - j.started_at) | duration }}{% else %}–{% endif %}</td>
         <td>{{ j.finished_at | ago }}</td>
       </tr>
     {% endfor %}
     </tbody>
-  </table>
+  </table></div>
   {% endif %}
 </div>

@@ -3,6 +3,12 @@
 Runs in its own thread under `serve` (next to the web UI) or alone under
 `worker`. It polls the job table every few seconds, so a job queued from the
 web starts promptly and a cancel is noticed within a couple of seconds.
+
+Jobs live in the database, so they survive restarts: at startup a job left
+running is put back in the queue and the queue carries on straight away
+(finished games are saved as they go, so nothing is redone). The hourly
+ingest runs on its own thread, so neither waits for the other: a slow sync
+doesn't hold up resuming, and a long backfill doesn't hold up syncing.
 """
 
 from __future__ import annotations
@@ -11,6 +17,7 @@ import logging
 import threading
 import time
 from collections.abc import Callable
+from contextlib import closing
 
 import requests
 
@@ -51,23 +58,28 @@ class Worker:
         return self.cfg.analysis_since_years or None
 
     def scheduled_pass(self) -> None:
-        """Ingest every account, then queue analysis of whatever is new."""
+        """Ingest every account, then queue analysis of whatever is new.
+
+        Uses its own connection: under run_forever it runs on the schedule
+        thread, alongside a job on the worker thread.
+        """
         self.next_pass = self.clock() + self.interval
-        report = ingest.sync_all(self.conn, self.session_factory(), self.cfg)
-        log.info("ingest: %d new games, %d accounts failed",
-                 sum(report.added.values()), len(report.errors))
-        labelled = openings.label_games(self.conn)
-        if labelled:
-            log.info("named the opening of %d games", labelled)
-        key = analysis.analysis_key(self.cfg.analysis_depth)
-        since = jobs.since_for(self.years)
-        if analysis.count_pending(self.conn, key, since=since):
-            id, created = jobs.enqueue(self.conn, years=self.years, source="schedule")
-            if created:
-                log.info("queued analysis job %d (%s)", id, jobs.scope_for(self.years))
-        else:
-            # Nothing to search, but a classifier change still applies.
-            analysis.reclassify(self.conn, key)
+        with closing(db.connect(self.cfg.db_path)) as conn:
+            report = ingest.sync_all(conn, self.session_factory(), self.cfg)
+            log.info("ingest: %d new games, %d accounts failed",
+                     sum(report.added.values()), len(report.errors))
+            labelled = openings.label_games(conn)
+            if labelled:
+                log.info("named the opening of %d games", labelled)
+            key = analysis.analysis_key(self.cfg.analysis_depth)
+            since = jobs.since_for(self.years)
+            if analysis.count_pending(conn, key, since=since):
+                id, created = jobs.enqueue(conn, years=self.years, source="schedule")
+                if created:
+                    log.info("queued analysis job %d (%s)", id, jobs.scope_for(self.years))
+            elif jobs.running(conn) is None and not jobs.queued(conn):
+                # Nothing to search, but a classifier change still applies.
+                analysis.reclassify(conn, key)
 
     def run_job(self) -> bool:
         """Run the oldest queued job to completion. False if the queue is empty."""
@@ -115,22 +127,37 @@ class Worker:
         )
         return True
 
-    def step(self) -> bool:
-        """One iteration of the loop. True if it did work."""
+    def pass_if_due(self) -> None:
         if self.next_pass is None or self.clock() >= self.next_pass:
             try:
                 self.scheduled_pass()
             except Exception:
                 log.exception("scheduled pass failed")
+
+    def step(self) -> bool:
+        """The scheduled pass if due, then one job: both loops on one thread
+        (for tests). True if a job ran."""
+        self.pass_if_due()
         return self.run_job()
 
     def run_forever(self, stop: threading.Event | None = None, poll: float = 3.0) -> None:
+        """Jobs on this thread, scheduled passes on another."""
         stop = stop or threading.Event()
+        threading.Thread(
+            target=self._schedule_loop, args=(stop, poll), name="schedule", daemon=True
+        ).start()
+        if jobs.queued(self.conn):
+            log.info("resuming %d queued analysis jobs", len(jobs.queued(self.conn)))
         while not stop.is_set():
             try:
-                busy = self.step()
+                busy = self.run_job()
             except Exception:
                 log.exception("worker step failed")
                 busy = False
             if not busy:
                 stop.wait(poll)
+
+    def _schedule_loop(self, stop: threading.Event, poll: float) -> None:
+        while not stop.is_set():
+            self.pass_if_due()
+            stop.wait(poll)
