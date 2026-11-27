@@ -18,7 +18,7 @@ from collections.abc import Iterable
 from .config import Account
 from .sources.common import Game
 
-SCHEMA_VERSION = 4
+SCHEMA_VERSION = 5
 
 SCHEMA = """
 CREATE TABLE IF NOT EXISTS accounts (
@@ -121,6 +121,31 @@ CREATE TABLE IF NOT EXISTS moves (
 );
 
 CREATE INDEX IF NOT EXISTS moves_fen ON moves (fen_key, move_uci);
+
+-- Analysis runs, queued from the web UI, the CLI or the worker's schedule and
+-- executed one at a time by the worker. Setting cancel_requested asks a
+-- running job to stop; the worker finishes the games it has in hand.
+CREATE TABLE IF NOT EXISTS analysis_jobs (
+    id               INTEGER PRIMARY KEY,
+    status           TEXT NOT NULL DEFAULT 'queued'
+                     CHECK (status IN ('queued', 'running', 'done', 'cancelled', 'failed')),
+    scope            TEXT NOT NULL,     -- "last 2 years", "all games"
+    since            INTEGER,           -- only games played at/after (unix s); NULL = all
+    player           TEXT,              -- NULL = every player
+    source           TEXT NOT NULL,     -- web | schedule | cli
+    created_at       INTEGER NOT NULL DEFAULT (CAST(strftime('%s', 'now') AS INTEGER)),
+    started_at       INTEGER,
+    updated_at       INTEGER,
+    finished_at      INTEGER,
+    total            INTEGER,
+    done             INTEGER NOT NULL DEFAULT 0,
+    failed           INTEGER NOT NULL DEFAULT 0,
+    positions        INTEGER NOT NULL DEFAULT 0,
+    cancel_requested INTEGER NOT NULL DEFAULT 0,
+    error            TEXT
+);
+
+CREATE INDEX IF NOT EXISTS analysis_jobs_status ON analysis_jobs (status, id);
 """
 
 # MIGRATIONS[n] upgrades a version n-1 database to version n. A fresh
@@ -133,6 +158,7 @@ MIGRATIONS: dict[int, list[str]] = {
     ],
     3: [],  # new tables only; SCHEMA creates them
     4: ["ALTER TABLE games ADD COLUMN site_judgements TEXT"],
+    5: [],  # analysis_jobs; SCHEMA creates it
 }
 
 
@@ -266,13 +292,15 @@ def insert_game(conn: sqlite3.Connection, account_id: int, game: Game) -> bool:
                 (game.pgn, game.site_judgements, existing["id"]),
             )
         return False
-    conn.execute(
+    # ON CONFLICT: a web-triggered sync and the worker's ingest can race.
+    cur = conn.execute(
         """
         INSERT INTO games (
             account_id, site_game_id, url, played_at, color, result, time_class,
             time_control, rated, player_rating, opponent, opponent_rating, eco,
             opening, pgn, has_evals, site_judgements
         ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+        ON CONFLICT (account_id, site_game_id) DO NOTHING
         """,
         (
             account_id,
@@ -294,7 +322,7 @@ def insert_game(conn: sqlite3.Connection, account_id: int, game: Game) -> bool:
             game.site_judgements,
         ),
     )
-    return True
+    return cur.rowcount == 1
 
 
 def get_cursor(conn: sqlite3.Connection, account_id: int) -> str | None:

@@ -22,6 +22,9 @@ ANALYSIS_DEPTH   Search depth per position (default 16). Changing it
                  re-analyses every game, since results would differ.
 ANALYSIS_WORKERS Engine processes run in parallel (default: half the CPUs).
 ANALYSIS_HASH_MB Hash table per engine process in MB (default 64).
+ANALYSIS_SINCE_YEARS  The worker's scheduled runs only analyse games from
+                 the last N years (default 0 = all games). Runs started from
+                 the web UI pick their own window.
 """
 
 from __future__ import annotations
@@ -111,6 +114,7 @@ class Config:
     analysis_depth: int = 16
     analysis_workers: int = max(1, (os.cpu_count() or 2) // 2)
     analysis_hash_mb: int = 64
+    analysis_since_years: int = 0  # 0 = all games
 
     def lichess_token_for(self, username: str) -> str | None:
         return self.lichess_tokens.get(username.lower(), self.default_lichess_token)
@@ -126,4 +130,5 @@ def load(env: Mapping[str, str] = os.environ) -> Config:
         analysis_depth=_int(env, "ANALYSIS_DEPTH", 16),
         analysis_workers=_int(env, "ANALYSIS_WORKERS", max(1, (os.cpu_count() or 2) // 2)),
         analysis_hash_mb=_int(env, "ANALYSIS_HASH_MB", 64),
+        analysis_since_years=_int(env, "ANALYSIS_SINCE_YEARS", 0, minimum=0),
     )

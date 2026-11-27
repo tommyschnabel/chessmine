@@ -1,4 +1,4 @@
-"""CLI: python -m chessmine {ingest,analyze,worker,validate,accounts,web}"""
+"""CLI: python -m chessmine {serve,ingest,analyze,worker,validate,accounts,web}"""
 
 from __future__ import annotations
 
@@ -20,10 +20,18 @@ def main(argv: list[str] | None = None) -> int:
     p_an = sub.add_parser("analyze", help="run Stockfish over games not yet analysed")
     p_an.add_argument("--player", help="only this player's games")
     p_an.add_argument("--limit", type=int, help="at most this many games (newest first)")
+    p_an.add_argument("--years", type=int, help="only games from the last N years")
     p_an.add_argument("--workers", type=int, help="engine processes (default ANALYSIS_WORKERS)")
 
-    p_worker = sub.add_parser("worker", help="loop forever: ingest, then analyze, then sleep")
-    p_worker.add_argument("--interval", type=int, default=3600, help="seconds between runs")
+    p_worker = sub.add_parser(
+        "worker", help="no web UI: ingest hourly and run the analysis queue forever"
+    )
+    p_worker.add_argument("--interval", type=int, default=3600, help="seconds between ingests")
+
+    p_serve = sub.add_parser("serve", help="web UI plus the worker, in one process")
+    p_serve.add_argument("--host", default="0.0.0.0")
+    p_serve.add_argument("--port", type=int, default=8000)
+    p_serve.add_argument("--interval", type=int, default=3600, help="seconds between ingests")
 
     sub.add_parser("validate", help="compare our judgements with lichess's own analysis")
 
@@ -37,12 +45,12 @@ def main(argv: list[str] | None = None) -> int:
     logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(message)s")
 
     cfg = config.load()
-    if args.command == "web":
-        import uvicorn
+    if args.command in ("web", "serve"):
+        return run_web(cfg, args)
+    if args.command == "worker":
+        from .worker import Worker
 
-        from .web.app import create_app
-
-        uvicorn.run(create_app(cfg), host=args.host, port=args.port, proxy_headers=True)
+        Worker(cfg, interval=args.interval).run_forever()
         return 0
 
     conn = db.connect(cfg.db_path)
@@ -54,8 +62,6 @@ def main(argv: list[str] | None = None) -> int:
         ingest.sync_all(conn, new_session(), cfg, player=args.player)
     elif args.command == "analyze":
         return run_analyze(cfg, conn, args)
-    elif args.command == "worker":
-        return run_worker(cfg, conn, args.interval)
     elif args.command == "validate":
         return run_validate(cfg, conn)
     elif args.command == "accounts":
@@ -69,19 +75,39 @@ def main(argv: list[str] | None = None) -> int:
     return 0
 
 
+def run_web(cfg: config.Config, args) -> int:
+    import threading
+
+    import uvicorn
+
+    from .web.app import create_app
+
+    app = create_app(cfg)
+    if args.command == "serve":
+        from .worker import Worker
+
+        worker = Worker(cfg, interval=args.interval)
+        threading.Thread(target=worker.run_forever, name="worker", daemon=True).start()
+    uvicorn.run(app, host=args.host, port=args.port, proxy_headers=True,
+                forwarded_allow_ips="*")
+    return 0
+
+
 def run_analyze(cfg: config.Config, conn, args) -> int:
+    """One-off run from the CLI, outside the job queue."""
+    import time
+
+    from . import jobs
+
     log = logging.getLogger("chessmine.analyze")
-    started = [0.0]
+    started = time.monotonic()
 
-    def progress(done: int, total: int) -> None:
-        import time
-
-        if not started[0]:
-            started[0] = time.monotonic()
-        if done % 25 == 0 or done == total:
-            rate = done / max(time.monotonic() - started[0], 1e-9)
-            eta = (total - done) / rate / 60 if rate else 0
-            log.info("%d/%d games (%.1f/s, ~%.0f min left)", done, total, rate, eta)
+    def progress(r: analysis.Report) -> None:
+        done = r.analyzed + r.failed
+        if done and (done % 25 == 0 or done == r.total):
+            rate = done / max(time.monotonic() - started, 1e-9)
+            eta = (r.total - done) / rate / 60
+            log.info("%d/%d games (%.1f/s, ~%.0f min left)", done, r.total, rate, eta)
 
     try:
         with analysis.analysis_lock(cfg.db_path):
@@ -94,6 +120,7 @@ def run_analyze(cfg: config.Config, conn, args) -> int:
                 ),
                 workers=args.workers or cfg.analysis_workers,
                 player=args.player,
+                since=jobs.since_for(args.years),
                 limit=args.limit,
                 progress=progress,
             )
@@ -106,28 +133,6 @@ def run_analyze(cfg: config.Config, conn, args) -> int:
         report.positions_searched, report.seconds,
     )
     return 1 if report.failed else 0
-
-
-def run_worker(cfg: config.Config, conn, interval: int) -> int:
-    """Ingest then analyse, forever. A failed pass is logged and retried next time.
-
-    Analysis only touches games not yet analysed under the current settings,
-    so after the first backfill each pass is quick.
-    """
-    import time
-
-    log = logging.getLogger("chessmine.worker")
-    no_limits = argparse.Namespace(player=None, limit=None, workers=None)
-    while True:
-        try:
-            report = ingest.sync_all(conn, new_session(), cfg)
-            log.info("ingest: %d new games, %d accounts failed",
-                     sum(report.added.values()), len(report.errors))
-            run_analyze(cfg, conn, no_limits)
-        except Exception:
-            log.exception("worker pass failed")
-        log.info("sleeping %ds", interval)
-        time.sleep(interval)
 
 
 def run_validate(cfg: config.Config, conn) -> int:

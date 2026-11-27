@@ -403,12 +403,11 @@ def reclassify(conn: sqlite3.Connection, eval_key: str) -> int:
     return len(ids)
 
 
-def pending_games(
-    conn: sqlite3.Connection, eval_key: str, *, player: str | None = None, limit: int | None = None
-) -> list[sqlite3.Row]:
-    """Games never analysed, or analysed under different settings. Newest first."""
-    query = """
-        SELECT g.id, g.pgn, g.color FROM games g
+def _pending_query(
+    select: str, eval_key: str, player: str | None, since: int | None
+) -> tuple[str, list]:
+    query = f"""
+        SELECT {select} FROM games g
         JOIN accounts a ON a.id = g.account_id
         LEFT JOIN game_analysis ga ON ga.game_id = g.id
         WHERE (ga.game_id IS NULL OR ga.eval_key != ?)
@@ -417,11 +416,42 @@ def pending_games(
     if player:
         query += " AND a.player = ?"
         args.append(player)
+    if since is not None:
+        query += " AND g.played_at >= ?"
+        args.append(since)
+    return query, args
+
+
+def pending_games(
+    conn: sqlite3.Connection,
+    eval_key: str,
+    *,
+    player: str | None = None,
+    since: int | None = None,
+    limit: int | None = None,
+) -> list[sqlite3.Row]:
+    """Games never analysed, or analysed under different settings.
+
+    Newest first, so any run works backwards from today and the games that
+    matter most are done first.
+    """
+    query, args = _pending_query("g.id, g.pgn, g.color", eval_key, player, since)
     query += " ORDER BY g.played_at DESC, g.id DESC"
     if limit:
         query += " LIMIT ?"
         args.append(limit)
     return conn.execute(query, args).fetchall()
+
+
+def count_pending(
+    conn: sqlite3.Connection,
+    eval_key: str,
+    *,
+    player: str | None = None,
+    since: int | None = None,
+) -> int:
+    query, args = _pending_query("COUNT(*)", eval_key, player, since)
+    return conn.execute(query, args).fetchone()[0]
 
 
 def prune_positions(conn: sqlite3.Connection) -> int:
@@ -467,6 +497,8 @@ class Report:
     failed: int = 0
     positions_searched: int = 0
     seconds: float = 0.0
+    total: int = 0  # games pending when the run started
+    cancelled: bool = False
 
 
 def analyze(
@@ -477,14 +509,24 @@ def analyze(
     evaluator_factory: Callable[[], Evaluator],
     workers: int = 1,
     player: str | None = None,
+    since: int | None = None,
     limit: int | None = None,
-    progress: Callable[[int, int], None] | None = None,
+    progress: Callable[[Report], None] | None = None,
+    should_stop: Callable[[], bool] | None = None,
 ) -> Report:
-    """Analyse every pending game. Safe to interrupt: each game commits alone."""
+    """Analyse every pending game, newest first. Each game commits alone.
+
+    should_stop is polled every couple of seconds. When it returns True,
+    games not yet started are dropped and the ones in progress are finished
+    and saved, so no completed engine work is thrown away.
+    """
     started = time.monotonic()
     eval_key = analysis_key(depth)
     report = Report(reclassified=reclassify(conn, eval_key))
-    games = pending_games(conn, eval_key, player=player, limit=limit)
+    games = pending_games(conn, eval_key, player=player, since=since, limit=limit)
+    report.total = len(games)
+    if progress:
+        progress(report)
     if not games:
         report.seconds = time.monotonic() - started
         return report
@@ -527,7 +569,7 @@ def analyze(
 
             top_up()
             while in_flight:
-                done, _ = wait(in_flight, return_when=FIRST_COMPLETED)
+                done, _ = wait(in_flight, timeout=2, return_when=FIRST_COMPLETED)
                 for fut in done:
                     row = in_flight.pop(fut)
                     try:
@@ -540,8 +582,15 @@ def analyze(
                     report.analyzed += 1
                     report.positions_searched += len(result.new_positions)
                     if progress:
-                        progress(report.analyzed + report.failed, len(games))
-                top_up()
+                        progress(report)
+                if not report.cancelled and should_stop and should_stop():
+                    report.cancelled = True
+                    log.info("cancel requested; finishing games already in progress")
+                    for fut in list(in_flight):
+                        if fut.cancel():  # not started yet
+                            in_flight.pop(fut)
+                if not report.cancelled:
+                    top_up()
     finally:
         for ev in evaluators:
             ev.close()
