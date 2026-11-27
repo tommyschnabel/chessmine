@@ -75,8 +75,8 @@ class Worker:
         if job is None:
             return False
         id = job["id"]
-        log.info("analysis job %d started: %s%s", id, job["scope"],
-                 f", player {job['player']}" if job["player"] else "")
+        log.info("analysis job %d started: %s, %s", id, job["scope"], jobs.who(
+            jobs.running(self.conn)))
         last = [0.0]
 
         def progress(report: analysis.Report) -> None:
@@ -95,6 +95,7 @@ class Worker:
                     workers=self.cfg.analysis_workers,
                     player=job["player"],
                     since=job["since"],
+                    account_id=job["account_id"],
                     progress=progress,
                     should_stop=lambda: jobs.cancel_requested(self.conn, id),
                 )

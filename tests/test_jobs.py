@@ -194,3 +194,19 @@ def test_run_forever_stops(cfg, conn, monkeypatch):
 def test_insert_game_tolerates_duplicates(conn):
     g = game("new", HANG_QUEEN, 10)
     assert not db.insert_game(conn, 1, g)
+
+
+def test_account_job_analyses_only_that_account(conn, cfg, monkeypatch):
+    other = db.add_web_account(conn, Account("chesscom", "you", "me"))
+    db.insert_game(conn, other, game("theirs", HANG_QUEEN, 5))
+    conn.commit()
+    key = analysis.analysis_key(cfg.analysis_depth)
+    assert analysis.count_pending(conn, key, account_id=other) == 1
+    id, created = jobs.enqueue(conn, years=None, account_id=other)
+    assert created
+    assert jobs.enqueue(conn, years=None, account_id=other) == (id, False)
+    assert jobs.enqueue(conn, years=None)[1]  # an everyone job is a different scope
+    assert jobs.who(jobs.queued(conn)[0]) == "you (chess.com)"
+    worker = make_worker(cfg, monkeypatch)
+    assert worker.run_job()
+    assert analysed(conn) == {"theirs"}

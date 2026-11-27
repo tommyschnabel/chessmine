@@ -229,3 +229,38 @@ def test_analysis_rejects_bad_input_and_works_without_js(env):
 def test_duration_filter():
     from chessmine.web.app import duration
     assert [duration(x) for x in (None, 5, 125, 3720)] == ["–", "5s", "2m", "1h 2m"]
+
+
+def test_new_account_queues_its_analysis_after_first_sync(env):
+    client, conn, _, runner, run_spawned = env
+    client.post("/accounts", data={"site": "lichess", "username": "AliceChess", "player": "carol"},
+                headers=HX)
+    assert jobs.queued(conn) == []  # not before its games are in
+    run_spawned()
+    queued = jobs.queued(conn)
+    assert len(queued) == 1
+    job = queued[0]
+    assert job["account_id"] == accounts(conn)[("lichess", "AliceChess")]["id"]
+    assert (job["scope"], job["player"]) == ("all games", None)
+    assert "AliceChess (lichess)" in client.get("/analysis/jobs").text
+
+    runner.start()  # later syncs of the same account don't queue again
+    run_spawned()
+    assert len(jobs.queued(conn)) == 1
+
+
+def test_analysis_queue_by_account_or_player(env):
+    client, conn, *_ = env
+    acct = accounts(conn)[("lichess", "envuser")]["id"]
+    page = client.get("/analysis")
+    assert f'value="account:{acct}"' in page.text
+    r = client.post("/analysis/jobs", data={"window": "1y", "games_of": f"account:{acct}"},
+                    headers=HX)
+    assert "last year for envuser (lichess)" in r.text
+    r = client.post("/analysis/jobs", data={"window": "1y", "games_of": "player:me"}, headers=HX)
+    assert "Queued analysis of last year for me." in r.text  # distinct from the account job
+    assert [(j["account_id"], j["player"]) for j in jobs.queued(conn)] == [(acct, None), (None, "me")]
+    r = client.post("/analysis/jobs", data={"window": "1y", "games_of": "account:999"}, headers=HX)
+    assert "No such account" in r.text
+    r = client.post("/analysis/jobs", data={"window": "1y", "games_of": "bogus"}, headers=HX)
+    assert "Pick whose games" in r.text

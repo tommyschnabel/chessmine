@@ -9,7 +9,7 @@ from collections.abc import Callable
 
 import requests
 
-from .. import db, ingest
+from .. import db, ingest, jobs, openings
 from ..config import Config
 
 log = logging.getLogger(__name__)
@@ -28,15 +28,23 @@ class SyncRunner:
         self._lock = threading.Lock()
         # Each entry is a list of account ids, or None for every account.
         self._queue: list[list[int] | None] = []
+        # Accounts to queue analysis for once their next sync is done.
+        self._analyze_after: set[int] = set()
         self.running = False
         self.current: str | None = None
         self.last_report: ingest.Report | None = None
         self.finished_at: float | None = None
 
-    def start(self, account_ids: list[int] | None = None) -> None:
-        """Sync these accounts (None = all) now, or after the running sync."""
+    def start(self, account_ids: list[int] | None = None, *, analyze: bool = False) -> None:
+        """Sync these accounts (None = all) now, or after the running sync.
+
+        analyze: once synced, queue analysis of these accounts' games (over
+        ANALYSIS_SINCE_YEARS, like the schedule). Used for new accounts.
+        """
         with self._lock:
             self._queue.append(account_ids)
+            if analyze and account_ids:
+                self._analyze_after.update(account_ids)
             if self.running:
                 return
             self.running = True
@@ -71,15 +79,27 @@ class SyncRunner:
         try:
             conn = db.connect(self.cfg.db_path, migrate_schema=False)
             try:
-                return ingest.sync_all(
+                report = ingest.sync_all(
                     conn, self.session_factory(), self.cfg,
                     account_ids=ids, on_account=self._set_current,
                 )
+                openings.label_games(conn)
+                self._queue_analysis(conn, ids)
+                return report
             finally:
                 conn.close()
         except Exception as exc:  # keep the runner alive whatever happens
             log.exception("sync failed")
             return ingest.Report(errors={"sync": str(exc)})
+
+    def _queue_analysis(self, conn, ids: list[int] | None) -> None:
+        with self._lock:
+            due = self._analyze_after if ids is None else self._analyze_after & set(ids)
+            self._analyze_after -= due
+        years = self.cfg.analysis_since_years or None
+        for account_id in sorted(due):
+            job_id, _ = jobs.enqueue(conn, years=years, account_id=account_id, source="web")
+            log.info("queued analysis job %d for new account %d", job_id, account_id)
 
     def _set_current(self, label: str) -> None:
         self.current = label

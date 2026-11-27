@@ -36,6 +36,7 @@ def enqueue(
     *,
     years: int | None,
     player: str | None = None,
+    account_id: int | None = None,
     source: str = "web",
     now: float | None = None,
 ) -> tuple[int, bool]:
@@ -50,16 +51,18 @@ def enqueue(
         existing = conn.execute(
             f"""
             SELECT id FROM analysis_jobs
-            WHERE status IN ({",".join("?" * len(statuses))}) AND scope = ? AND player IS ?
+            WHERE status IN ({",".join("?" * len(statuses))})
+              AND scope = ? AND player IS ? AND account_id IS ?
             ORDER BY id LIMIT 1
             """,
-            (*statuses, scope, player),
+            (*statuses, scope, player, account_id),
         ).fetchone()
         if existing:
             return existing[0], False
         cur = conn.execute(
-            "INSERT INTO analysis_jobs (scope, since, player, source) VALUES (?, ?, ?, ?)",
-            (scope, since_for(years, now), player, source),
+            "INSERT INTO analysis_jobs (scope, since, player, account_id, source) "
+            "VALUES (?, ?, ?, ?, ?)",
+            (scope, since_for(years, now), player, account_id, source),
         )
     return cur.lastrowid, True
 
@@ -167,26 +170,41 @@ def recover(conn: sqlite3.Connection) -> int:
     return cur.rowcount
 
 
+# Job listings carry the account's name, for display; NULL if deleted since.
+_LIST = """
+    SELECT j.*, a.site AS account_site, a.username AS account_username
+    FROM analysis_jobs j LEFT JOIN accounts a ON a.id = j.account_id
+"""
+
+
 def running(conn: sqlite3.Connection) -> sqlite3.Row | None:
     return conn.execute(
-        "SELECT * FROM analysis_jobs WHERE status = 'running' ORDER BY id LIMIT 1"
+        f"{_LIST} WHERE j.status = 'running' ORDER BY j.id LIMIT 1"
     ).fetchone()
 
 
 def queued(conn: sqlite3.Connection) -> list[sqlite3.Row]:
-    return conn.execute(
-        "SELECT * FROM analysis_jobs WHERE status = 'queued' ORDER BY id"
-    ).fetchall()
+    return conn.execute(f"{_LIST} WHERE j.status = 'queued' ORDER BY j.id").fetchall()
 
 
 def recent(conn: sqlite3.Connection, limit: int = 10) -> list[sqlite3.Row]:
     return conn.execute(
-        """
-        SELECT * FROM analysis_jobs WHERE status NOT IN ('queued', 'running')
-        ORDER BY finished_at DESC, id DESC LIMIT ?
+        f"""
+        {_LIST} WHERE j.status NOT IN ('queued', 'running')
+        ORDER BY j.finished_at DESC, j.id DESC LIMIT ?
         """,
         (limit,),
     ).fetchall()
+
+
+def who(job) -> str:
+    """'AliceChess (lichess)', 'carol' or 'everyone'."""
+    if job["account_id"] is not None:
+        if job["account_username"]:
+            site = "chess.com" if job["account_site"] == "chesscom" else job["account_site"]
+            return f"{job['account_username']} ({site})"
+        return "deleted account"
+    return job["player"] or "everyone"
 
 
 def rate_and_eta(job: sqlite3.Row, now: float | None = None) -> tuple[float | None, float | None]:

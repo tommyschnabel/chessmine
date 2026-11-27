@@ -69,7 +69,10 @@ hundreds of games are searched once. Runs are newest-first and resumable,
 and a lock file prevents two concurrent runs.
 
 The worker (`serve` or `worker`) ingests every account hourly, then queues an
-analysis job for any new games in the `ANALYSIS_SINCE_YEARS` window. Jobs
+analysis job for any new games in the `ANALYSIS_SINCE_YEARS` window. An
+account added from the web gets its own job (same window) as soon as its
+first sync finishes, and the Analysis page can queue any window for
+everyone, one player, or one account. Jobs
 live in the `analysis_jobs` table and run one at a time, oldest first, each
 working backwards from today. Cancelling a running job stops it within a
 couple of seconds: games not yet started are dropped, games on the engines

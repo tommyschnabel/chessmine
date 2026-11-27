@@ -78,6 +78,7 @@ def create_app(
     templates = Jinja2Templates(directory=HERE / "templates")
     templates.env.filters["ago"] = ago
     templates.env.filters["duration"] = duration
+    templates.env.filters["who"] = jobs.who
     templates.env.globals.update(site_names=SITE_NAMES, profile_urls=PROFILE_URLS)
 
     def get_conn() -> Iterator[sqlite3.Connection]:
@@ -167,9 +168,11 @@ def create_app(
             )
         except db.AccountError as exc:
             return render(request, conn, error=str(exc), form=form)
-        runner.start([id])
+        runner.start([id], analyze=True)
         return render(
-            request, conn, notice=f"Added {site_name} account {canonical}. Fetching its games now."
+            request, conn,
+            notice=f"Added {site_name} account {canonical}. Fetching its games now; "
+                   "analysis is queued as soon as they're in.",
         )
 
     @app.post("/accounts/{id}/player")
@@ -236,19 +239,25 @@ def create_app(
             "notice": None,
         } | extra
 
+    def picker_context(conn: sqlite3.Connection) -> dict:
+        accounts = db.list_accounts(conn)
+        return {
+            "player_names": sorted({r["player"] for r in accounts}, key=str.lower),
+            "accounts": accounts,
+        }
+
     def render_jobs(request: Request, conn: sqlite3.Connection, **extra) -> Response:
         if not is_htmx(request) and not extra.get("error"):
             return RedirectResponse("/analysis", status_code=303)
         ctx = jobs_context(conn, **extra)
         if is_htmx(request):
             return templates.TemplateResponse(request, "_jobs.html", ctx)
-        ctx["player_names"] = sorted({r["player"] for r in db.list_accounts(conn)}, key=str.lower)
+        ctx |= picker_context(conn)
         return templates.TemplateResponse(request, "analysis.html", ctx, status_code=400)
 
     @app.get("/analysis", response_class=HTMLResponse)
     def analysis_page(request: Request, conn=Depends(get_conn)):
-        ctx = jobs_context(conn)
-        ctx["player_names"] = sorted({r["player"] for r in db.list_accounts(conn)}, key=str.lower)
+        ctx = jobs_context(conn) | picker_context(conn)
         return templates.TemplateResponse(request, "analysis.html", ctx)
 
     @app.get("/analysis/jobs", response_class=HTMLResponse)
@@ -259,18 +268,38 @@ def create_app(
     def queue_job(
         request: Request,
         window: str = Form(...),
+        games_of: str = Form(""),
         player: str = Form(""),
         conn=Depends(get_conn),
     ):
+        """games_of: '' (everyone), 'player:<name>' or 'account:<id>'.
+        A bare player field is still accepted for old forms and scripts."""
         if window not in jobs.WINDOWS:
             return render_jobs(request, conn, error="Pick a time window.")
-        players = {r["player"] for r in db.list_accounts(conn)}
+        accounts = {r["id"]: r for r in db.list_accounts(conn)}
+        kind, _, value = games_of.partition(":")
+        account_id = None
         player = player.strip() or None
-        if player is not None and player not in players:
+        if kind == "player":
+            player = value.strip() or None
+        elif kind == "account":
+            if not value.isdigit() or int(value) not in accounts:
+                return render_jobs(request, conn, error="No such account.")
+            account_id, player = int(value), None
+        elif games_of:
+            return render_jobs(request, conn, error="Pick whose games to analyse.")
+        if player is not None and player not in {a["player"] for a in accounts.values()}:
             return render_jobs(request, conn, error=f"No player named {player}.")
         years = jobs.WINDOWS[window]
-        _, created = jobs.enqueue(conn, years=years, player=player, source="web")
-        what = jobs.scope_for(years) + (f" for {player}" if player else "")
+        _, created = jobs.enqueue(
+            conn, years=years, player=player, account_id=account_id, source="web"
+        )
+        if account_id is not None:
+            a = accounts[account_id]
+            whose = f" for {a['username']} ({SITE_NAMES[a['site']]})"
+        else:
+            whose = f" for {player}" if player else ""
+        what = jobs.scope_for(years) + whose
         notice = f"Queued analysis of {what}." if created else f"Analysis of {what} is already queued."
         return render_jobs(request, conn, notice=notice)
 

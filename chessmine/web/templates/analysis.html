@@ -16,10 +16,17 @@
       {% endfor %}
     </select>
   </label>
-  <label>Player
-    <select name="player">
+  <label>Whose games
+    <select name="games_of">
       <option value="">everyone</option>
-      {% for p in player_names %}<option value="{{ p }}">{{ p }}</option>{% endfor %}
+      {% if player_names|length > 1 %}
+      <optgroup label="Player">
+        {% for p in player_names %}<option value="player:{{ p }}">{{ p }}</option>{% endfor %}
+      </optgroup>
+      {% endif %}
+      <optgroup label="Account">
+        {% for a in accounts %}<option value="account:{{ a.id }}">{{ a.username }} ({{ site_names[a.site] }})</option>{% endfor %}
+      </optgroup>
     </select>
   </label>
   <button type="submit">Queue</button>

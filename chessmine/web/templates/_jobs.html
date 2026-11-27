@@ -10,7 +10,7 @@
     {% set finished = current.done + current.failed %}
     <div class="job">
       <div class="job-head">
-        <strong>{{ current.scope }}{% if current.player %} · {{ current.player }}{% endif %}</strong>
+        <strong>{{ current.scope }} · {{ current | who }}</strong>
         <span class="muted small">#{{ current.id }}, {{ current.source }}, started {{ current.started_at | ago }}</span>
         {% if current.cancel_requested %}
           <span class="bad">Stopping after the games in progress…</span>
@@ -42,11 +42,11 @@
   <h2>Queue</h2>
   {% if queue %}
   <table>
-    <thead><tr><th>#</th><th>Games</th><th>Player</th><th>From</th><th>Queued</th><th></th></tr></thead>
+    <thead><tr><th>#</th><th>Games</th><th>Whose</th><th>From</th><th>Queued</th><th></th></tr></thead>
     <tbody>
     {% for j in queue %}
       <tr>
-        <td>{{ j.id }}</td><td>{{ j.scope }}</td><td>{{ j.player or "everyone" }}</td>
+        <td>{{ j.id }}</td><td>{{ j.scope }}</td><td>{{ j | who }}</td>
         <td>{{ j.source }}</td><td>{{ j.created_at | ago }}</td>
         <td class="actions">
           <form class="inline" method="post" action="/analysis/jobs/{{ j.id }}/cancel"
@@ -65,11 +65,11 @@
   {% if recent %}
   <h2>Recent</h2>
   <table>
-    <thead><tr><th>#</th><th>Games</th><th>Player</th><th>Status</th><th class="num">Analysed</th><th>Took</th><th>Finished</th></tr></thead>
+    <thead><tr><th>#</th><th>Games</th><th>Whose</th><th>Status</th><th class="num">Analysed</th><th>Took</th><th>Finished</th></tr></thead>
     <tbody>
     {% for j in recent %}
       <tr>
-        <td>{{ j.id }}</td><td>{{ j.scope }}</td><td>{{ j.player or "everyone" }}</td>
+        <td>{{ j.id }}</td><td>{{ j.scope }}</td><td>{{ j | who }}</td>
         <td class="{{ 'bad' if j.status == 'failed' else '' }}" {% if j.error %}title="{{ j.error }}"{% endif %}>{{ j.status }}</td>
         <td class="num">{% if j.total is not none %}{{ j.done }} / {{ j.total }}{% else %}–{% endif %}</td>
         <td>{% if j.started_at %}{{ (j.finished_at - j.started_at) | duration }}{% else %}–{% endif %}</td>

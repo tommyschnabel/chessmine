@@ -425,7 +425,11 @@ def reclassify(conn: sqlite3.Connection, eval_key: str) -> int:
 
 
 def _pending_query(
-    select: str, eval_key: str, player: str | None, since: int | None
+    select: str,
+    eval_key: str,
+    player: str | None,
+    since: int | None,
+    account_id: int | None = None,
 ) -> tuple[str, list]:
     query = f"""
         SELECT {select} FROM games g
@@ -440,6 +444,9 @@ def _pending_query(
     if since is not None:
         query += " AND g.played_at >= ?"
         args.append(since)
+    if account_id is not None:
+        query += " AND g.account_id = ?"
+        args.append(account_id)
     return query, args
 
 
@@ -449,6 +456,7 @@ def pending_games(
     *,
     player: str | None = None,
     since: int | None = None,
+    account_id: int | None = None,
     limit: int | None = None,
 ) -> list[sqlite3.Row]:
     """Games never analysed, or analysed under different settings.
@@ -456,7 +464,9 @@ def pending_games(
     Newest first, so any run works backwards from today and the games that
     matter most are done first.
     """
-    query, args = _pending_query("g.id, g.pgn, g.color, g.time_control", eval_key, player, since)
+    query, args = _pending_query(
+        "g.id, g.pgn, g.color, g.time_control", eval_key, player, since, account_id
+    )
     query += " ORDER BY g.played_at DESC, g.id DESC"
     if limit:
         query += " LIMIT ?"
@@ -470,8 +480,9 @@ def count_pending(
     *,
     player: str | None = None,
     since: int | None = None,
+    account_id: int | None = None,
 ) -> int:
-    query, args = _pending_query("COUNT(*)", eval_key, player, since)
+    query, args = _pending_query("COUNT(*)", eval_key, player, since, account_id)
     return conn.execute(query, args).fetchone()[0]
 
 
@@ -531,6 +542,7 @@ def analyze(
     workers: int = 1,
     player: str | None = None,
     since: int | None = None,
+    account_id: int | None = None,
     limit: int | None = None,
     progress: Callable[[Report], None] | None = None,
     should_stop: Callable[[], bool] | None = None,
@@ -544,7 +556,9 @@ def analyze(
     started = time.monotonic()
     eval_key = analysis_key(depth)
     report = Report(reclassified=reclassify(conn, eval_key))
-    games = pending_games(conn, eval_key, player=player, since=since, limit=limit)
+    games = pending_games(
+        conn, eval_key, player=player, since=since, account_id=account_id, limit=limit
+    )
     report.total = len(games)
     if progress:
         progress(report)

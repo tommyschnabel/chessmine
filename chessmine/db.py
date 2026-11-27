@@ -18,7 +18,7 @@ from collections.abc import Iterable
 from .config import Account
 from .sources.common import Game
 
-SCHEMA_VERSION = 6
+SCHEMA_VERSION = 7
 
 SCHEMA = """
 CREATE TABLE IF NOT EXISTS accounts (
@@ -146,6 +146,7 @@ CREATE TABLE IF NOT EXISTS analysis_jobs (
     scope            TEXT NOT NULL,     -- "last 2 years", "all games"
     since            INTEGER,           -- only games played at/after (unix s); NULL = all
     player           TEXT,              -- NULL = every player
+    account_id       INTEGER,           -- set: only this account's games (overrides player)
     source           TEXT NOT NULL,     -- web | schedule | cli
     created_at       INTEGER NOT NULL DEFAULT (CAST(strftime('%s', 'now') AS INTEGER)),
     started_at       INTEGER,
@@ -184,6 +185,7 @@ MIGRATIONS: dict[int, list[str]] = {
         "ALTER TABLE games ADD COLUMN book_ply INTEGER",
         "ALTER TABLE games ADD COLUMN opening_version INTEGER",
     ],
+    7: ["ALTER TABLE analysis_jobs ADD COLUMN account_id INTEGER"],
 }
 
 
