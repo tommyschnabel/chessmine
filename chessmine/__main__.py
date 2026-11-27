@@ -1,4 +1,4 @@
-"""CLI: python -m chessmine {ingest,analyze,validate,accounts,web}"""
+"""CLI: python -m chessmine {ingest,analyze,worker,validate,accounts,web}"""
 
 from __future__ import annotations
 
@@ -21,6 +21,9 @@ def main(argv: list[str] | None = None) -> int:
     p_an.add_argument("--player", help="only this player's games")
     p_an.add_argument("--limit", type=int, help="at most this many games (newest first)")
     p_an.add_argument("--workers", type=int, help="engine processes (default ANALYSIS_WORKERS)")
+
+    p_worker = sub.add_parser("worker", help="loop forever: ingest, then analyze, then sleep")
+    p_worker.add_argument("--interval", type=int, default=3600, help="seconds between runs")
 
     sub.add_parser("validate", help="compare our judgements with lichess's own analysis")
 
@@ -51,6 +54,8 @@ def main(argv: list[str] | None = None) -> int:
         ingest.sync_all(conn, new_session(), cfg, player=args.player)
     elif args.command == "analyze":
         return run_analyze(cfg, conn, args)
+    elif args.command == "worker":
+        return run_worker(cfg, conn, args.interval)
     elif args.command == "validate":
         return run_validate(cfg, conn)
     elif args.command == "accounts":
@@ -101,6 +106,28 @@ def run_analyze(cfg: config.Config, conn, args) -> int:
         report.positions_searched, report.seconds,
     )
     return 1 if report.failed else 0
+
+
+def run_worker(cfg: config.Config, conn, interval: int) -> int:
+    """Ingest then analyse, forever. A failed pass is logged and retried next time.
+
+    Analysis only touches games not yet analysed under the current settings,
+    so after the first backfill each pass is quick.
+    """
+    import time
+
+    log = logging.getLogger("chessmine.worker")
+    no_limits = argparse.Namespace(player=None, limit=None, workers=None)
+    while True:
+        try:
+            report = ingest.sync_all(conn, new_session(), cfg)
+            log.info("ingest: %d new games, %d accounts failed",
+                     sum(report.added.values()), len(report.errors))
+            run_analyze(cfg, conn, no_limits)
+        except Exception:
+            log.exception("worker pass failed")
+        log.info("sleeping %ds", interval)
+        time.sleep(interval)
 
 
 def run_validate(cfg: config.Config, conn) -> int:

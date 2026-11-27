@@ -38,6 +38,7 @@ python -m chessmine ingest --player me  # one player's accounts
 python -m chessmine analyze             # Stockfish over games not yet analysed
 python -m chessmine analyze --limit 50  # newest 50 pending games only
 python -m chessmine validate            # our judgements vs lichess's
+python -m chessmine worker              # loop: ingest, analyze, sleep an hour
 python -m chessmine accounts            # list accounts + game counts
 python -m chessmine web                 # web UI on http://127.0.0.1:8000
 python -m pytest
