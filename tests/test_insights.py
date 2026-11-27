@@ -147,6 +147,8 @@ def test_openings_and_breakdown(mined):
     phases = {r["bucket"]: r for r in insights.breakdown(mined, f, "phase")}
     assert set(phases) == {"opening"}
     assert phases["opening"]["bad"] == 4
+    pieces = {r["bucket"]: r for r in insights.breakdown(mined, f, "piece")}
+    assert pieces["P"]["bad"] == 0 and pieces["P"]["bad_per_100"] == 0  # not NULL
     assert insights.breakdown(mined, insights.Filter(player="me", color="black"), "phase") == []
 
 

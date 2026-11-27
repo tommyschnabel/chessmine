@@ -1,0 +1,49 @@
+<form class="filters" method="get" onchange="this.requestSubmit()">
+  {% for k, v in (extra_hidden or {}).items() %}<input type="hidden" name="{{ k }}" value="{{ v }}">{% endfor %}
+  {% if players|length > 1 %}
+  <label>Player
+    <select name="player">
+      <option value="">everyone</option>
+      {% for p in players %}<option {% if f.player == p %}selected{% endif %}>{{ p }}</option>{% endfor %}
+    </select>
+  </label>
+  {% endif %}
+  <label>Site
+    <select name="site">
+      <option value="">both</option>
+      <option value="lichess" {% if f.site == "lichess" %}selected{% endif %}>lichess</option>
+      <option value="chesscom" {% if f.site == "chesscom" %}selected{% endif %}>chess.com</option>
+    </select>
+  </label>
+  <label>Time control
+    <select name="tc">
+      <option value="">all</option>
+      {% for t in time_classes %}<option {% if f.time_class == t %}selected{% endif %}>{{ t }}</option>{% endfor %}
+    </select>
+  </label>
+  <label>Colour
+    <select name="color">
+      <option value="">both</option>
+      <option value="white" {% if f.color == "white" %}selected{% endif %}>white</option>
+      <option value="black" {% if f.color == "black" %}selected{% endif %}>black</option>
+    </select>
+  </label>
+  <label>Period
+    <select name="days">
+      {% for v, label in periods %}<option value="{{ v }}" {% if (f.days or "")|string == v %}selected{% endif %}>{{ label }}</option>{% endfor %}
+    </select>
+  </label>
+  {% if f.opening %}
+  <label>Opening
+    <select name="opening">
+      <option value="{{ f.opening }}" selected>{{ f.opening }}</option>
+      <option value="">all</option>
+    </select>
+  </label>
+  {% endif %}
+  <label class="check"><input type="checkbox" name="rated" value="1" {% if f.rated %}checked{% endif %}> rated only</label>
+  <label class="check" title="Skip mistakes made when the game was already lost, or still clearly won afterwards">
+    <input type="checkbox" name="decisive" value="1" {% if f.decisive %}checked{% endif %}> only mistakes that mattered</label>
+  <label class="check"><input type="checkbox" name="inacc" value="1" {% if "inaccuracy" in f.classes %}checked{% endif %}> count inaccuracies</label>
+  <noscript><button type="submit">Apply</button></noscript>
+</form>

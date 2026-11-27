@@ -1,0 +1,46 @@
+{% extends "base.html" %}
+{% block title %}{{ g.username }} vs {{ g.opponent }} · chessmine{% endblock %}
+{% block content %}
+<h1>{{ g.username }} vs {{ g.opponent or "?" }}
+  <span class="{{ 'good' if g.result == 'win' else 'bad' if g.result == 'loss' else 'muted' }}">{{ g.result }}</span></h1>
+<p class="muted small">{{ g.played_at | date }} · {{ g.time_class }} {{ g.time_control or "" }} · as {{ g.color }}
+  · {{ g.book_name or g.opening or "unknown opening" }}
+  {% if g.accuracy %}· accuracy {{ "%.1f"|format(g.accuracy) }}%, {{ g.blunders }} blunders, {{ g.mistakes }} mistakes{% endif %}
+  · <a href="{{ g.url }}" target="_blank" rel="noopener">on {{ site_names[g.site] }} ↗</a></p>
+{% if not own %}<p class="flash bad">Not analysed yet.</p>{% endif %}
+<div class="board-layout" hx-boost="true" hx-target="main" hx-select="main" hx-swap="outerHTML show:none">
+  <div class="board">
+    {{ board }}
+    <div class="stepper">
+      <a href="{{ game_url(0) }}" title="Start">⏮</a>
+      <a href="{{ game_url([pos - 1, 0]|max) }}" title="Back" accesskey=",">◀</a>
+      <span class="small">{{ pos|move_no }}</span>
+      <a href="{{ game_url([pos + 1, plies|length]|min) }}" title="Forward" accesskey=".">▶</a>
+      <a href="{{ game_url(plies|length) }}" title="End">⏭</a>
+    </div>
+    {% if here %}
+    <div class="verdict">
+      {% if here.class %}<span class="tag {{ here.class }}">{{ here.class }}</span>{% endif %}
+      You played <strong>{{ here.move_san }}</strong>
+      ({{ "%.0f"|format(here.win_before) }}% → {{ "%.0f"|format(here.win_after) }}%).
+      {% if here.best_san and here.best_san != here.move_san %}Engine: <strong class="good">{{ here.best_san }}</strong>.{% endif %}
+      {% if here.time_trouble %}<span class="muted">Low on time.</span>{% endif %}
+      <a class="small" href="{{ url('/position', fen=here.fen_key, move=here.move_uci) }}">this position in other games →</a>
+    </div>
+    {% elif next_move %}<p class="muted small">Opponent to move: {{ next_move[1] }}</p>{% endif %}
+  </div>
+  <div class="side">
+    {{ eval_chart }}
+    <ol class="movelist">
+    {% for n, w, b in rows %}
+      <li><span class="muted">{{ n }}.</span>
+      {% for ply in [w, b] if ply %}
+        {% set m = own.get(ply[0]) %}
+        <a href="{{ game_url(ply[0]) }}" class="mv {{ 'cur' if ply[0] == pos }} {{ m.class if m and m.class }}">{{ ply[1] }}</a>
+      {% endfor %}
+      </li>
+    {% endfor %}
+    </ol>
+  </div>
+</div>
+{% endblock %}

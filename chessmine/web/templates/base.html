@@ -10,7 +10,16 @@
 <body>
   <header>
     <a class="brand" href="/">chessmine</a>
-    <nav><a href="/accounts">Accounts</a> <a href="/analysis">Analysis</a></nav>
+    {% set q = url("") if url is defined else "" %}
+    <nav>
+      <a href="/{{ q }}">Overview</a>
+      <a href="/repeats{{ q }}">Repeats</a>
+      <a href="/openings{{ q }}">Openings</a>
+      <a href="/patterns{{ q }}">Patterns</a>
+      <span class="nav-gap"></span>
+      <a href="/analysis">Analysis</a>
+      <a href="/accounts">Accounts</a>
+    </nav>
   </header>
   <main>{% block content %}{% endblock %}</main>
 </body>

@@ -1,0 +1,34 @@
+{% extends "base.html" %}
+{% block title %}Patterns · chessmine{% endblock %}
+{% block content %}
+<h1>Where mistakes happen</h1>
+{% include "_filters.html" %}
+<p class="muted small">Mistakes per 100 of your moves. Hover a bar for counts.</p>
+<div class="grid">
+{% for sec in sections %}
+  <section>
+    <h2>{{ sec.title }}</h2>
+    {{ sec.chart }}
+    <details><summary class="small muted">Table</summary>
+      <table class="list">
+        <thead><tr><th></th><th class="num">Moves</th><th class="num">Mistakes</th><th class="num">Blunders</th><th class="num">Accuracy</th></tr></thead>
+        <tbody>{% for r in sec.rows %}<tr><td>{{ r.name }}</td><td class="num">{{ r.moves }}</td><td class="num">{{ r.bad }}</td><td class="num">{{ r.blunders }}</td><td class="num">{{ "%.1f"|format(r.accuracy) }}</td></tr>{% endfor %}</tbody>
+      </table>
+    </details>
+  </section>
+{% endfor %}
+</div>
+<p class="muted small">Charts skip months with fewer than {{ min_month_games }} analysed games; the table lists them all.</p>
+<h2>Accuracy by month</h2>
+{{ accuracy_chart }}
+<h2>Mistakes per game by month</h2>
+{{ mistakes_chart }}
+<h2>Score by month</h2>
+{{ score_chart }}
+<details><summary class="small muted">Table</summary>
+  <table class="list">
+    <thead><tr><th>Month</th><th class="num">Games</th><th class="num">Accuracy</th><th class="num">Mistakes / game</th><th class="num">Score</th></tr></thead>
+    <tbody>{% for t in trend %}<tr><td>{{ t.month }}</td><td class="num">{{ t.games }}</td><td class="num">{{ "%.1f"|format(t.accuracy) }}</td><td class="num">{{ "%.2f"|format(t.bad_per_game) }}</td><td class="num">{{ (100 * t.score)|pct }}</td></tr>{% endfor %}</tbody>
+  </table>
+</details>
+{% endblock %}

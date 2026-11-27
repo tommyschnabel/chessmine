@@ -23,6 +23,7 @@ from .. import analysis, config, db, ingest, jobs
 from ..config import SITE_ALIASES, Account
 from ..sources import chesscom, lichess
 from ..sources.common import new_session
+from .pages import add_pages
 from .sync import SyncRunner
 
 HERE = Path(__file__).parent
@@ -113,10 +114,6 @@ def create_app(
         # HTMX only swaps 2xx responses, so errors stay 200 there.
         status = 400 if error and not is_htmx(request) else 200
         return templates.TemplateResponse(request, name, ctx, status_code=status)
-
-    @app.get("/")
-    def index() -> Response:
-        return RedirectResponse("/accounts", status_code=303)
 
     @app.get("/accounts", response_class=HTMLResponse)
     def accounts_page(request: Request, conn=Depends(get_conn)):
@@ -288,4 +285,5 @@ def create_app(
         }.get(state, f"That job is already {state}.")
         return render_jobs(request, conn, notice=notice)
 
+    add_pages(app, templates, eval_key, get_conn)
     return app

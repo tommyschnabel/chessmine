@@ -39,6 +39,8 @@ python -m chessmine ingest --player me  # one player's accounts
 python -m chessmine analyze             # Stockfish over games not yet analysed
 python -m chessmine analyze --limit 50  # newest 50 pending games only
 python -m chessmine analyze --years 2   # only games from the last 2 years
+python -m chessmine report              # repeats, openings, where mistakes happen
+python -m chessmine report --time-class blitz --days 365 --decisive
 python -m chessmine validate            # our judgements vs lichess's
 python -m chessmine serve               # web UI on :8000 plus the worker
 python -m chessmine worker              # the worker alone, no web UI
@@ -74,6 +76,41 @@ couple of seconds: games not yet started are dropped, games on the engines
 are finished and saved. A job interrupted by a restart is requeued and
 carries on, since finished games are never redone. Judgements use lichess's
 formulas and thresholds; see [PLAN.md](PLAN.md#analysis-milestone-2).
+
+## Results
+
+Each analysed move also records its phase, the piece moved, whether you
+were under 10% of your clock, and whether it was *decisive*: a mistake or
+blunder made while the game was still in the balance (not already lost
+before it, not still clearly won after). Games are named from lichess's
+[chess-openings](https://github.com/lichess-org/chess-openings) book (CC0,
+vendored in `chessmine/openings/`), by position, so transpositions get the
+right name.
+
+The pages, all filterable by player, site, time control, colour, period,
+rated, "only mistakes that mattered" and whether inaccuracies count:
+
+- **Overview** (`/`): accuracy, mistakes per game and score, monthly trends,
+  your top repeated blunders, the openings you come out of worst, and
+  mistake rate by phase.
+- **Repeats**: *repeated blunders* (same wrong move in the same position in
+  2+ games, ranked by total win% lost, with how often you reach that
+  position), *trouble spots* (same position, different wrong moves), and
+  *opening choices* (cheap early repeats: lines you pick that the engine
+  dislikes).
+- **Position**: the board with your move (red) and the engine's (green),
+  everything you've played there and how it scored, and every game.
+- **Openings**: per opening family and colour: games, score, accuracy,
+  mistakes per game and *out of book* (your average winning chances after
+  your last opening move). Each opens to its variations and the repeats and
+  trouble spots inside it.
+- **Patterns**: mistakes per 100 moves by phase, piece, clock, time control
+  and colour, plus monthly trends.
+- **Game**: the game move by move, with the eval graph and your mistakes
+  marked; each links to the position across your other games.
+
+Boards and charts are SVG rendered on the server (`python-chess`'s
+`chess.svg`); there is no JS build.
 
 ## Web UI
 

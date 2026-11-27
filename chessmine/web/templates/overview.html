@@ -1,0 +1,58 @@
+{% extends "base.html" %}
+{% block title %}Overview · chessmine{% endblock %}
+{% block content %}
+<h1>Overview</h1>
+{% include "_filters.html" %}
+{% if not s.games %}
+  <p class="muted">No analysed games match. Add accounts on <a href="/accounts">Accounts</a>, and check
+    <a href="/analysis">Analysis</a> for progress.</p>
+{% else %}
+<div class="tiles">
+  <div class="tile"><div class="big">{{ s.games }}</div><div class="muted">games analysed</div></div>
+  <div class="tile"><div class="big">{{ "%.1f"|format(s.accuracy) }}%</div><div class="muted">accuracy</div></div>
+  <div class="tile"><div class="big">{{ "%.2f"|format(s.bad_per_game) }}</div><div class="muted">mistakes per game</div></div>
+  <div class="tile"><div class="big">{{ "%.2f"|format(s.blunders) }}</div><div class="muted">blunders per game</div></div>
+  <div class="tile"><div class="big">{{ (100 * s.score)|pct }}</div><div class="muted">score</div></div>
+</div>
+
+<div class="cols">
+  <section>
+    <h2>Accuracy by month</h2>
+    {{ accuracy_chart }}
+  </section>
+  <section>
+    <h2>Mistakes per game by month</h2>
+    {{ mistakes_chart }}
+  </section>
+</div>
+
+<div class="cols">
+  <section>
+    <h2>Mistakes you repeat <a class="small" href="{{ url('/repeats') }}">all →</a></h2>
+    {% if repeats %}{% with rows=repeats %}{% include "_repeat_rows.html" %}{% endwith %}
+    {% else %}<p class="muted">No mistake repeated in 2+ games yet.</p>{% endif %}
+  </section>
+  <section>
+    <h2>Openings you come out of worst <a class="small" href="{{ url('/openings', sort='exit') }}">all →</a></h2>
+    {% if costly %}
+    <table class="list">
+      <thead><tr><th>Opening</th><th class="num">Games</th><th class="num">Score</th><th class="num" title="Your average winning chances after your last opening move">Out of book</th></tr></thead>
+      <tbody>
+      {% for r in costly %}
+        <tr><td><a href="{{ url('/openings/line', family=r.line, color=r.color) }}">{{ r.line }}</a> <span class="muted small">as {{ r.color }}</span></td>
+          <td class="num">{{ r.games }}</td><td class="num">{{ (100 * r.score)|pct }}</td>
+          <td class="num">{{ r.exit_win|pct }}</td></tr>
+      {% endfor %}
+      </tbody>
+    </table>
+    {% else %}<p class="muted">Not enough games per opening yet.</p>{% endif %}
+    <p class="muted small">Out of book: your average winning chances after your last move of the opening phase.</p>
+    <h2>Where it goes wrong <a class="small" href="{{ url('/patterns') }}">more →</a></h2>
+    <table class="list">
+      <thead><tr><th>Phase</th><th class="num">Your moves</th><th class="num">Mistakes / 100 moves</th></tr></thead>
+      <tbody>{% for r in phases %}<tr><td>{{ r.bucket }}</td><td class="num">{{ r.moves }}</td><td class="num">{{ "%.1f"|format(r.bad_per_100) }}</td></tr>{% endfor %}</tbody>
+    </table>
+  </section>
+</div>
+{% endif %}
+{% endblock %}

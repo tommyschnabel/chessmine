@@ -49,7 +49,7 @@ def test_accounts_page_lists_env_account(env):
     page = client.get("/accounts")
     assert page.status_code == 200
     assert "envuser" in page.text and ">env<" in page.text
-    assert client.get("/", follow_redirects=False).headers["location"] == "/accounts"
+    assert "No analysed games match" in client.get("/").text
 
 
 def test_add_lichess_account_uses_canonical_name_and_syncs(env):

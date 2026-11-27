@@ -179,12 +179,12 @@ def run_report(cfg: config.Config, conn, args) -> int:
               f"{r['moves_played']}; best {r['best_san']}")
 
     print("\nOPENINGS")
-    print(f"  {'opening':<34}{'color':<7}{'games':>6}{'score':>7}{'acc':>6}{'opening loss':>14}")
+    print(f"  {'opening':<34}{'color':<7}{'games':>6}{'score':>7}{'acc':>6}{'out of book':>13}")
     for r in insights.openings(conn, f)[: args.top]:
         acc = f"{r['accuracy']:.1f}" if r["accuracy"] else "-"
-        loss = f"{r['opening_loss']:.1f}" if r["opening_loss"] is not None else "-"
+        loss = f"{r['exit_win']:.0f}%" if r["exit_win"] is not None else "-"
         print(f"  {r['line'][:33]:<34}{r['color']:<7}{r['games']:>6}{100 * r['score']:>6.0f}%"
-              f"{acc:>6}{loss:>14}")
+              f"{acc:>6}{loss:>13}")
 
     for dim in ("phase", "time_trouble", "piece", "time_class"):
         cells = ", ".join(

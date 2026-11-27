@@ -44,3 +44,52 @@ header nav { display: flex; gap: 1rem; }
 .job-head form { margin-left: auto; }
 .job p { margin: .4rem 0 0; display: flex; gap: .4rem; align-items: center; flex-wrap: wrap; }
 progress { width: 100%; height: .8rem; margin-top: .6rem; accent-color: var(--accent); }
+.nav-gap { flex: 1; }
+header nav { flex: 1; }
+.filters { display: flex; flex-wrap: wrap; gap: .6rem 1rem; align-items: end; margin: 0 0 1.2rem; padding: .6rem .8rem; background: var(--panel); border: 1px solid var(--line); border-radius: 6px; }
+.filters label { display: flex; flex-direction: column; gap: .15rem; font-size: .8rem; color: var(--muted); }
+.filters label.check { flex-direction: row; align-items: center; gap: .3rem; color: var(--fg); }
+.tiles { display: grid; grid-template-columns: repeat(auto-fit, minmax(140px, 1fr)); gap: .8rem; margin-bottom: 1rem; }
+.tile { background: var(--panel); border: 1px solid var(--line); border-radius: 6px; padding: .7rem .9rem; }
+.tile .big { font-size: 1.6rem; font-weight: 650; font-variant-numeric: tabular-nums; }
+.cols { display: grid; grid-template-columns: repeat(auto-fit, minmax(380px, 1fr)); gap: 1.5rem; }
+.grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); gap: 1rem 1.5rem; }
+h2 .small { font-weight: 400; margin-left: .4rem; }
+table.list td, table.list th { padding: .35rem .55rem; }
+tr.clickable { cursor: pointer; }
+tr.clickable:hover td, tr.selected td { background: color-mix(in srgb, var(--accent) 10%, transparent); }
+.tabs { display: flex; gap: .3rem; border-bottom: 1px solid var(--line); margin-bottom: .6rem; }
+.tabs a { padding: .4rem .8rem; text-decoration: none; color: var(--muted); border-bottom: 2px solid transparent; }
+.tabs a.on, th a.on { color: var(--fg); border-color: var(--accent); font-weight: 600; }
+th a { color: inherit; text-decoration: none; }
+.tag.blunder { color: var(--bad); border-color: currentColor; }
+.tag.mistake { color: #c77a12; border-color: currentColor; }
+.tag.inaccuracy { color: var(--muted); }
+.board-layout { display: grid; grid-template-columns: minmax(280px, 420px) 1fr; gap: 1.5rem; align-items: start; }
+@media (max-width: 760px) { .board-layout { grid-template-columns: 1fr; } }
+.board svg { width: 100%; height: auto; display: block; }
+.key { display: inline-block; width: 1.2rem; height: .35rem; border-radius: 2px; vertical-align: middle; }
+.bad-arrow { background: #d64545; } .best-arrow { background: #2e9e5b; }
+.stepper { display: flex; gap: .8rem; justify-content: center; align-items: center; margin: .4rem 0; }
+.stepper a { text-decoration: none; font-size: 1.1rem; padding: .1rem .4rem; }
+.verdict { padding: .5rem .7rem; background: var(--panel); border: 1px solid var(--line); border-radius: 6px; }
+.movelist { columns: 3 9rem; padding: 0; list-style: none; font-variant-numeric: tabular-nums; }
+.movelist li { break-inside: avoid; padding: .05rem 0; }
+.mv { color: var(--fg); text-decoration: none; padding: 0 .2rem; border-radius: 3px; }
+.mv.cur { background: var(--accent); color: var(--panel); }
+.mv.blunder { color: var(--bad); font-weight: 650; } .mv.mistake { color: #c77a12; font-weight: 600; }
+.mv.inaccuracy { text-decoration: underline dotted; }
+.mv.cur.blunder, .mv.cur.mistake { color: var(--panel); }
+svg.chart { width: 100%; height: auto; display: block; overflow: visible; }
+svg.chart .grid { stroke: var(--line); stroke-width: 1; }
+svg.chart .ref { stroke: var(--muted); stroke-width: 1; stroke-dasharray: 3 3; }
+svg.chart .tick, svg.chart .value { fill: var(--muted); font-size: 12px; }
+svg.chart .value { fill: var(--fg); }
+svg.chart .series { fill: none; stroke: var(--accent); stroke-width: 2; stroke-linejoin: round; }
+svg.chart .area { fill: color-mix(in srgb, var(--accent) 14%, transparent); }
+svg.chart .dot { fill: var(--accent); stroke: var(--panel); stroke-width: 2; }
+svg.chart .dot.blunder { fill: var(--bad); } svg.chart .dot.mistake { fill: #c77a12; }
+svg.chart .bar { fill: var(--accent); }
+svg.chart .hit { fill: transparent; }
+svg.chart .pt:hover .dot { r: 6; } svg.chart .pt:hover .bar { opacity: .8; }
+svg.chart .cursor { stroke: var(--fg); stroke-width: 1; opacity: .5; }

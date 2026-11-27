@@ -1,0 +1,107 @@
+from urllib.parse import quote
+
+import pytest
+from fastapi.testclient import TestClient
+
+from chessmine import analysis, db, insights, openings
+from chessmine.config import Account, load
+from chessmine.web.app import create_app
+from chessmine.web.charts import bar_chart, line_chart
+from chessmine.web.pages import move_no
+from chessmine.web.sync import SyncRunner
+
+from .test_analysis import HANG_QUEEN, SHARED_OPENING, MaterialEvaluator, make_game
+from .test_insights import HANG_QUEEN_2
+
+
+@pytest.fixture
+def client(tmp_path):
+    cfg = load({"CHESS_DB_PATH": str(tmp_path / "p.db")})
+    conn = db.connect(cfg.db_path)
+    acct = db.add_web_account(conn, Account("lichess", "me", "me"))
+    db.add_web_account(conn, Account("chesscom", "other", "someone"))
+    for g in (make_game("g1", HANG_QUEEN), make_game("g2", HANG_QUEEN),
+              make_game("g3", HANG_QUEEN_2), make_game("g4", SHARED_OPENING)):
+        db.insert_game(conn, acct, g)
+    conn.commit()
+    analysis.analyze(conn, cfg.db_path, depth=cfg.analysis_depth,
+                     evaluator_factory=lambda: MaterialEvaluator([]))
+    openings.label_games(conn)
+    runner = SyncRunner(cfg, lambda: None, spawn=lambda fn: None)
+    client = TestClient(create_app(cfg, runner=runner))
+    client.conn = conn
+    return client
+
+
+def repeat_fen(client):
+    return insights.repeats(client.conn, insights.Filter())[0]["fen_key"]
+
+
+def test_overview(client):
+    r = client.get("/")
+    assert r.status_code == 200
+    assert "games analysed" in r.text and "Qh5" in r.text
+    assert "<svg" not in r.text or "Not enough data" in r.text  # one month only: no line
+    # Filters narrow everything; filter params survive into the nav links.
+    r = client.get("/?color=black&tc=blitz")
+    assert "No analysed games match" in r.text
+    assert 'href="/repeats?tc=blitz&amp;color=black"' in r.text
+    assert "everyone" in r.text  # two players: player picker shown
+
+
+def test_repeats_tabs(client):
+    r = client.get("/repeats")
+    assert r.status_code == 200 and "Qh5" in r.text and "2 / 4" in r.text
+    r = client.get("/repeats?tab=spots")
+    assert "Qxf6" in r.text
+    assert "Nothing here" in client.get("/repeats?tab=repertoire").text
+    assert "Nothing here" in client.get("/repeats?min_games=3").text
+    assert client.get("/repeats?tab=bogus").status_code == 200
+
+
+def test_position_page(client):
+    fen = repeat_fen(client)
+    r = client.get(f"/position?fen={quote(fen)}")
+    assert r.status_code == 200
+    assert "White to move" in r.text and "<svg" in r.text
+    assert "Qh5" in r.text and "Qxf6" in r.text and "/games/" in r.text
+    r = client.get(f"/position?fen={quote(fen)}&move=b1c3")
+    assert 'class="clickable selected"' in r.text
+    assert client.get("/position?fen=nonsense").status_code == 400
+    empty = "8/8/8/8/8/8/8/K6k w - -"
+    assert client.get(f"/position?fen={quote(empty)}").status_code == 404
+
+
+def test_openings_pages(client):
+    r = client.get("/openings")
+    assert r.status_code == 200 and "King&#39;s Pawn Game" in r.text
+    assert client.get("/openings?sort=exit").status_code == 200
+    r = client.get("/openings/line", params={"family": "King's Pawn Game", "color": "white"})
+    assert r.status_code == 200 and "Napoleon Attack" in r.text and "Qh5" in r.text
+    assert client.get("/openings/line?family=x&color=red").status_code == 400
+
+
+def test_patterns(client):
+    r = client.get("/patterns")
+    assert r.status_code == 200
+    assert "By phase" in r.text and "queen" in r.text and 'class="bar"' in r.text
+
+
+def test_game_page(client):
+    r = client.get("/games/1")
+    assert r.status_code == 200
+    assert 'class="mv cur blunder"' in r.text  # opens on the first mistake
+    assert "You played <strong>Qh5</strong>" in r.text
+    r = client.get("/games/1?pos=0")
+    assert 'class="mv cur' in r.text and "You played <strong>e4</strong>" in r.text
+    assert client.get("/games/1?pos=999").status_code == 200  # clamped to the end
+    assert client.get("/games/999").status_code == 404
+
+
+def test_chart_helpers():
+    assert "Not enough data" in line_chart([("a", 1)])
+    svg = line_chart([("2025-01", 80.0), ("2025-02", None), ("2025-03", 90.0)])
+    assert svg.count('class="dot"') == 2 and "2025-03: 90.0" in svg
+    svg = bar_chart([("pawn", 10.0, "10 per 100"), ("queen", 20.0, "<b>")])
+    assert svg.count('class="bar"') == 2 and "&lt;b&gt;" in svg
+    assert (move_no(0), move_no(5)) == ("1.", "3…")

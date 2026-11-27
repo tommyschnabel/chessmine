@@ -1,0 +1,46 @@
+{% extends "base.html" %}
+{% block title %}{{ family }} · chessmine{% endblock %}
+{% block content %}
+<h1>{{ family }} <span class="muted">as {{ color }}</span></h1>
+{% set extra_hidden = {"family": family, "color": color} %}
+<p class="small"><a href="{{ url('/openings') }}">← all openings</a> ·
+  <a href="{{ url('/repeats', opening=family, color=color) }}">repeats in this opening</a></p>
+{% if s.games %}
+<div class="tiles">
+  <div class="tile"><div class="big">{{ s.games }}</div><div class="muted">analysed games</div></div>
+  <div class="tile"><div class="big">{{ "%.1f"|format(s.accuracy) }}%</div><div class="muted">accuracy</div></div>
+  <div class="tile"><div class="big">{{ "%.2f"|format(s.bad_per_game) }}</div><div class="muted">mistakes per game</div></div>
+  <div class="tile"><div class="big">{{ (100 * s.score)|pct }}</div><div class="muted">score</div></div>
+</div>
+{% endif %}
+<div class="cols">
+  <section>
+    <h2>Variations</h2>
+    <table class="list">
+      <thead><tr><th>Line</th><th class="num">Games</th><th class="num">Score</th><th class="num">Out of book</th></tr></thead>
+      <tbody>
+      {% for r in variations %}
+        <tr><td>{{ r.line.split(": ", 1)[1] if ": " in r.line else "(main line)" }} <span class="muted small">{{ r.eco }}</span></td>
+          <td class="num">{{ r.games }}</td><td class="num">{{ (100 * r.score)|pct }}</td>
+          <td class="num">{{ r.exit_win|pct }}</td></tr>
+      {% endfor %}
+      </tbody>
+    </table>
+  </section>
+  <section>
+    <h2>Mistakes you repeat here</h2>
+    {% if reps %}{% with rows=reps %}{% include "_repeat_rows.html" %}{% endwith %}
+    {% else %}<p class="muted">None repeated in 2+ games.</p>{% endif %}
+    {% if spots %}
+    <h2>Trouble spots</h2>
+    <table class="list">
+      <thead><tr><th>Moves you played</th><th>Best</th><th class="num">Games</th></tr></thead>
+      <tbody>{% for r in spots %}
+        <tr><td><a href="{{ url('/position', fen=r.fen_key) }}"><span class="muted">{{ r.ply|move_no }}</span> {{ r.moves_played.replace(",", ", ") }}</a></td>
+          <td class="good">{{ r.best_san or "?" }}</td><td class="num">{{ r.games }} / {{ r.reached }}</td></tr>
+      {% endfor %}</tbody>
+    </table>
+    {% endif %}
+  </section>
+</div>
+{% endblock %}

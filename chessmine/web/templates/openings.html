@@ -1,0 +1,28 @@
+{% extends "base.html" %}
+{% block title %}Openings · chessmine{% endblock %}
+{% block content %}
+<h1>Openings</h1>
+{% include "_filters.html" %}
+<p class="muted small">Named from the lichess opening book by position. Score covers every game; accuracy, mistakes and
+  opening loss only analysed ones. Opening loss: average win% you give away during the opening phase, per game.</p>
+{% macro th(key, label, cls="num") %}<th class="{{ cls }}"><a href="{{ url('/openings', sort=key) }}" {% if sort == key %}class="on"{% endif %}>{{ label }}</a></th>{% endmacro %}
+{% if rows %}
+<table class="list">
+  <thead><tr><th>Opening</th><th>As</th>{{ th("games", "Games") }}{{ th("score", "Score") }}<th class="num">Analysed</th>{{ th("accuracy", "Accuracy") }}{{ th("mistakes", "Mistakes / game") }}{{ th("exit", "Out of book") }}</tr></thead>
+  <tbody>
+  {% for r in rows %}
+    <tr class="clickable" onclick="location='{{ url('/openings/line', family=r.line, color=r.color) }}'">
+      <td><a href="{{ url('/openings/line', family=r.line, color=r.color) }}">{{ r.line }}</a> <span class="muted small">{{ r.eco }}</span></td>
+      <td>{{ r.color }}</td>
+      <td class="num">{{ r.games }}</td>
+      <td class="num">{{ (100 * r.score)|pct }}</td>
+      <td class="num">{{ r.analysed }}</td>
+      <td class="num">{{ "%.1f"|format(r.accuracy) if r.accuracy else "–" }}</td>
+      <td class="num">{{ "%.2f"|format(r.bad_per_game) if r.bad_per_game is not none else "–" }}</td>
+      <td class="num {{ 'bad' if r.exit_win is not none and r.exit_win < 45 else '' }}">{{ r.exit_win|pct }}</td>
+    </tr>
+  {% endfor %}
+  </tbody>
+</table>
+{% else %}<p class="muted">No opening with 3+ games matches.</p>{% endif %}
+{% endblock %}

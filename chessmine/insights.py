@@ -29,6 +29,7 @@ class Filter:
     time_class: str | None = None
     color: str | None = None  # white | black
     days: int | None = None  # only games from the last N days
+    opening: str | None = None  # book family, e.g. "Sicilian Defense"
     rated: bool = False  # rated games only
     decisive: bool = False  # only mistakes made while the game was in the balance
     classes: tuple[str, ...] = BAD  # what counts as a mistake
@@ -40,6 +41,7 @@ class Filter:
         for column, value in (
             ("a.player", self.player), ("a.site", self.site),
             ("g.time_class", self.time_class), ("g.color", self.color),
+            ("g.book_family", self.opening),
         ):
             if value:
                 clauses.append(f"{column} = ?")
@@ -246,7 +248,8 @@ def openings(
     """Per opening (family or full name) and color: results and mistake rate.
 
     Score covers every game in the opening; accuracy and mistakes only the
-    analysed ones. Mistakes are counted in the opening phase and overall.
+    analysed ones. exit_win is your average win% after your last move of the
+    opening phase: below 50, you tend to come out of the opening worse.
     """
     column = {"family": "g.book_family", "name": "g.book_name"}[by]
     where, args = f.games_where()
@@ -267,8 +270,8 @@ def openings(
                    (SELECT COUNT(*) FROM moves m WHERE m.game_id = g.id AND {bad}
                      AND m.phase = 'opening') END) AS opening_bad_per_game,
                AVG(CASE WHEN ga.game_id IS NULL THEN NULL ELSE
-                   (SELECT SUM(m.win_before - m.win_after) FROM moves m
-                     WHERE m.game_id = g.id AND m.phase = 'opening') END) AS opening_loss
+                   (SELECT m.win_after FROM moves m WHERE m.game_id = g.id
+                     AND m.phase = 'opening' ORDER BY m.ply DESC LIMIT 1) END) AS exit_win
         FROM games g
         JOIN accounts a ON a.id = g.account_id
         LEFT JOIN game_analysis ga ON ga.game_id = g.id AND ga.eval_key = ?
@@ -307,9 +310,9 @@ def breakdown(conn: sqlite3.Connection, f: Filter, dimension: str) -> list[dict]
         f"""
         SELECT {column} AS bucket,
                COUNT(*) AS moves,
-               SUM({bad}) AS bad,
-               100.0 * SUM({bad}) / COUNT(*) AS bad_per_100,
-               SUM(m.class = 'blunder') AS blunders,
+               SUM(CASE WHEN {bad} THEN 1 ELSE 0 END) AS bad,
+               100.0 * SUM(CASE WHEN {bad} THEN 1 ELSE 0 END) / COUNT(*) AS bad_per_100,
+               SUM(CASE WHEN m.class = 'blunder' THEN 1 ELSE 0 END) AS blunders,
                AVG(m.accuracy) AS accuracy,
                SUM(CASE WHEN {bad} THEN m.win_before - m.win_after ELSE 0 END) AS loss
         FROM moves m JOIN games g ON g.id = m.game_id

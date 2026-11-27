@@ -1,0 +1,36 @@
+{% extends "base.html" %}
+{% block title %}Repeats · chessmine{% endblock %}
+{% block content %}
+<h1>Repeated mistakes</h1>
+{% set extra_hidden = {"tab": tab} %}{% include "_filters.html" %}
+<nav class="tabs">
+  <a href="{{ url('/repeats', tab='blunder', min_games=min_games) }}" {% if tab == "blunder" %}class="on"{% endif %}>Repeated blunders</a>
+  <a href="{{ url('/repeats', tab='spots', min_games=min_games) }}" {% if tab == "spots" %}class="on"{% endif %}>Trouble spots</a>
+  <a href="{{ url('/repeats', tab='repertoire', min_games=min_games) }}" {% if tab == "repertoire" %}class="on"{% endif %}>Opening choices</a>
+</nav>
+<p class="muted small">
+{% if tab == "blunder" %}The same wrong move in the same position, in {{ min_games }}+ games, ranked by total win% thrown away.
+{% elif tab == "spots" %}Positions where you went wrong in {{ min_games }}+ games with different moves each time: you know something's off, but not the fix.
+{% else %}Cheap, early repeats (under {{ "%.0f"|format(15) }}% lost, before move 9): opening lines you choose that the engine dislikes. Worth a look, not a panic.
+{% endif %}
+Games column: times you went wrong / times you reached the position.</p>
+{% if not rows %}
+  <p class="muted">Nothing here with these filters.</p>
+{% elif tab == "spots" %}
+<table class="list">
+  <thead><tr><th>Moves you played</th><th>Best</th><th class="num">Games</th><th class="num">Avg loss</th></tr></thead>
+  <tbody>
+  {% for r in rows %}
+    <tr class="clickable" onclick="location='{{ url('/position', fen=r.fen_key) }}'">
+      <td><a href="{{ url('/position', fen=r.fen_key) }}"><span class="muted">{{ r.ply|move_no }}</span> {{ r.moves_played.replace(",", ", ") }}</a></td>
+      <td class="good">{{ r.best_san or "?" }}</td>
+      <td class="num">{{ r.games }} / {{ r.reached }}</td>
+      <td class="num">{{ "%.1f"|format(r.avg_loss) }}%</td>
+    </tr>
+  {% endfor %}
+  </tbody>
+</table>
+{% else %}
+  {% include "_repeat_rows.html" %}
+{% endif %}
+{% endblock %}
