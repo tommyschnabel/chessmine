@@ -135,6 +135,17 @@ def test_position_detail(mined):
     p = insights.position(mined, insights.Filter(player="me"), key)
     assert {m["move_san"]: m["games"] for m in p["moves"]} == {"Qh5": 2, "Qxf6": 1, "Nc3": 1}
     assert len(p["games"]) == 4
+    qh5 = next(m for m in p["moves"] if m["move_san"] == "Qh5")
+    assert qh5["won"] + qh5["drawn"] + qh5["lost"] == 2
+    assert qh5["win_after"] < 50
+
+    # A move judged differently in different games shows its worst judgement,
+    # not the alphabetically last one ("mistake" > "blunder").
+    mined.execute("UPDATE moves SET class = 'mistake' WHERE rowid = (SELECT MIN(rowid) "
+                  "FROM moves WHERE fen_key = ? AND move_san = 'Qh5')", (key,))
+    p = insights.position(mined, insights.Filter(player="me"), key)
+    classes = {m["move_san"]: m["class"] for m in p["moves"]}
+    assert classes["Qh5"] == "blunder"
 
 
 def test_openings_and_breakdown(mined):

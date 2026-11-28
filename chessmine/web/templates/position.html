@@ -11,20 +11,25 @@
   <div class="side">
     <h2>What you played here</h2>
     <div class="scroll-x"><table class="list">
-      <thead><tr><th>Move</th><th class="num">Games</th><th class="num">Avg loss</th><th class="num">Score</th></tr></thead>
+      <thead><tr><th>Move</th><th class="num">Games</th>
+        <th class="num" title="Your average winning chances right after the move, by the engine">Win % after</th>
+        <th class="num" title="Winning chances the move gave away, on average">Avg loss</th>
+        <th class="num" title="How those games ended: won / drawn / lost. Decided by the whole game, not just this move">W / D / L</th></tr></thead>
       <tbody>
       {% for m in moves %}
         <tr class="clickable {% if m.move_uci == chosen.move_uci %}selected{% endif %}" onclick="location='{{ url('/position', fen=fen, move=m.move_uci) }}'">
           <td><a href="{{ url('/position', fen=fen, move=m.move_uci) }}">{{ m.move_san }}</a>
             {% if m.class %}<span class="tag {{ m.class }}">{{ m.class }}</span>{% endif %}</td>
           <td class="num">{{ m.games }}</td>
+          <td class="num">{{ m.win_after|pct }}</td>
           <td class="num">{{ "%.1f"|format(m.avg_loss) }}%</td>
-          <td class="num">{{ (100 * m.score)|pct }}</td>
+          <td class="num muted">{{ m.won }} / {{ m.drawn }} / {{ m.lost }}</td>
         </tr>
       {% endfor %}
       </tbody>
     </table></div>
-    <p class="small">Engine's choice: <strong class="good">{{ best_san or "?" }}</strong></p>
+    <p class="small">Engine's choice: <strong class="good">{{ best_san or "?" }}</strong>.
+      Win % after and avg loss judge the move itself; W / D / L is how the games went from there.</p>
     <h2>Games</h2>
     <div class="scroll-x"><table class="list">
       <thead><tr><th>Date</th><th>Opponent</th><th>Move</th><th>Result</th></tr></thead>

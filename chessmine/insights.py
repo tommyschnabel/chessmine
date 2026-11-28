@@ -212,9 +212,15 @@ def position(conn: sqlite3.Connection, f: Filter, fen_key: str) -> dict:
         f"""
         SELECT m.move_uci, m.move_san, COUNT(*) AS games,
                AVG(m.win_before - m.win_after) AS avg_loss,
-               MAX(m.class) AS class, MAX(m.best_san) AS best_san, MAX(m.best_uci) AS best_uci,
-               SUM(CASE g.result WHEN 'win' THEN 1.0 WHEN 'draw' THEN 0.5 ELSE 0 END)
-                 / COUNT(*) AS score
+               AVG(m.win_after) AS win_after,
+               -- The worst judgement it got (it can vary a little by game).
+               CASE MAX(CASE m.class WHEN 'blunder' THEN 3 WHEN 'mistake' THEN 2
+                                     WHEN 'inaccuracy' THEN 1 ELSE 0 END)
+                 WHEN 3 THEN 'blunder' WHEN 2 THEN 'mistake' WHEN 1 THEN 'inaccuracy'
+               END AS class,
+               MAX(m.best_san) AS best_san, MAX(m.best_uci) AS best_uci,
+               SUM(g.result = 'win') AS won, SUM(g.result = 'draw') AS drawn,
+               SUM(g.result = 'loss') AS lost
         FROM moves m JOIN games g ON g.id = m.game_id
         JOIN accounts a ON a.id = g.account_id
         JOIN game_analysis ga ON ga.game_id = g.id
