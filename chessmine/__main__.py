@@ -15,10 +15,10 @@ def main(argv: list[str] | None = None) -> int:
     sub = parser.add_subparsers(dest="command", required=True)
 
     p_ingest = sub.add_parser("ingest", help="fetch new games for tracked accounts")
-    p_ingest.add_argument("--player", help="only this player's accounts")
+    p_ingest.add_argument("--account", help="only this account, as site:username")
 
     p_an = sub.add_parser("analyze", help="run Stockfish over games not yet analysed")
-    p_an.add_argument("--player", help="only this player's games")
+    p_an.add_argument("--account", help="only this account's games, as site:username")
     p_an.add_argument("--limit", type=int, help="at most this many games (newest first)")
     p_an.add_argument("--years", type=int, help="only games from the last N years")
     p_an.add_argument("--workers", type=int, help="engine processes (default ANALYSIS_WORKERS)")
@@ -38,7 +38,7 @@ def main(argv: list[str] | None = None) -> int:
     sub.add_parser("accounts", help="list tracked accounts and game counts")
 
     p_rep = sub.add_parser("report", help="repeated mistakes, openings and where mistakes happen")
-    p_rep.add_argument("--player")
+    p_rep.add_argument("--account", help="only this account, as site:username")
     p_rep.add_argument("--time-class", choices=["bullet", "blitz", "rapid", "classical", "daily"])
     p_rep.add_argument("--color", choices=["white", "black"])
     p_rep.add_argument("--days", type=int, help="only games from the last N days")
@@ -69,7 +69,9 @@ def main(argv: list[str] | None = None) -> int:
         if not cfg.accounts and not conn.execute("SELECT 1 FROM accounts").fetchone():
             print("no accounts: set CHESS_ACCOUNTS", file=sys.stderr)
             return 2
-        ingest.sync_all(conn, new_session(), cfg, player=args.player)
+        ingest.seed_accounts(conn, cfg)
+        ids = None if args.account is None else [account_arg(conn, args.account)]
+        ingest.sync_all(conn, new_session(), cfg, account_ids=ids)
     elif args.command == "analyze":
         return run_analyze(cfg, conn, args)
     elif args.command == "report":
@@ -81,10 +83,20 @@ def main(argv: list[str] | None = None) -> int:
         for r in db.list_accounts(conn):
             status = f"error: {r['last_error']}" if r["last_error"] else ""
             print(
-                f"{r['player']:<16} {r['site']:<9} {r['username']:<24} "
+                f"{r['site']:<9} {r['username']:<24} "
                 f"{r['games']:>6} games  [{r['source']}] {status}"
             )
     return 0
+
+
+def account_arg(conn, spec: str) -> int:
+    """'lichess:AliceChess' -> its account id, or exit with a message."""
+    site_raw, _, username = spec.partition(":")
+    site = config.SITE_ALIASES.get(site_raw.strip().lower())
+    id = db.account_id(conn, site, username.strip()) if site and username else None
+    if id is None:
+        sys.exit(f"no tracked account {spec!r} (expected site:username)")
+    return id
 
 
 def run_web(cfg: config.Config, args) -> int:
@@ -134,7 +146,7 @@ def run_analyze(cfg: config.Config, conn, args) -> int:
                     cfg.stockfish_path, cfg.analysis_depth, cfg.analysis_hash_mb
                 ),
                 workers=args.workers or cfg.analysis_workers,
-                player=args.player,
+                account_id=None if args.account is None else account_arg(conn, args.account),
                 since=jobs.since_for(args.years),
                 limit=args.limit,
                 progress=progress,
@@ -158,7 +170,8 @@ def run_report(cfg: config.Config, conn, args) -> int:
         print(f"named the opening of {labelled} games")
     analysis.reclassify(conn, analysis.analysis_key(cfg.analysis_depth))
     f = insights.Filter(
-        player=args.player, time_class=args.time_class, color=args.color, days=args.days,
+        account=None if args.account is None else account_arg(conn, args.account),
+        time_class=args.time_class, color=args.color, days=args.days,
         decisive=args.decisive,
         classes=insights.ALL_BAD if args.inaccuracies else insights.BAD,
         eval_key=analysis.analysis_key(cfg.analysis_depth),

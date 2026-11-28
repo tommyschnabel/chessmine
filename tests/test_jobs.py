@@ -26,7 +26,7 @@ def cfg(tmp_path):
 @pytest.fixture
 def conn(cfg):
     conn = db.connect(cfg.db_path)
-    acct = db.add_web_account(conn, Account("lichess", "me", "me"))
+    acct = db.add_web_account(conn, Account("lichess", "me"))
     for g in (game("new", HANG_QUEEN, 10), game("mid", SHARED_OPENING, 500),
               game("old", SCHOLARS_MATE, 1000)):
         db.insert_game(conn, acct, g)
@@ -79,7 +79,7 @@ def test_enqueue_dedupes_waiting_jobs(conn):
     a, created = jobs.enqueue(conn, years=2)
     assert created
     assert jobs.enqueue(conn, years=2) == (a, False)
-    b, created = jobs.enqueue(conn, years=2, player="me")
+    b, created = jobs.enqueue(conn, years=2, account_id=1)
     assert created and b != a
     c, _ = jobs.enqueue(conn, years=None)
     assert [j["scope"] for j in jobs.queued(conn)] == ["last 2 years", "last 2 years", "all games"]
@@ -131,7 +131,7 @@ def test_rate_and_eta():
 def test_worker_runs_queue_oldest_first(conn, cfg, monkeypatch):
     w = make_worker(cfg, monkeypatch)
     w.next_pass = float("inf")  # no scheduled pass
-    jobs.enqueue(conn, years=None, player="me")
+    jobs.enqueue(conn, years=None, account_id=1)
     jobs.enqueue(conn, years=1)
     assert w.step()
     first = jobs.recent(conn)[0]
@@ -197,7 +197,7 @@ def test_insert_game_tolerates_duplicates(conn):
 
 
 def test_account_job_analyses_only_that_account(conn, cfg, monkeypatch):
-    other = db.add_web_account(conn, Account("chesscom", "you", "me"))
+    other = db.add_web_account(conn, Account("chesscom", "you"))
     db.insert_game(conn, other, game("theirs", HANG_QUEEN, 5))
     conn.commit()
     key = analysis.analysis_key(cfg.analysis_depth)

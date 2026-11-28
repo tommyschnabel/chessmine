@@ -3,21 +3,19 @@ import pytest
 from chessmine.config import Account, load, parse_accounts, parse_tokens
 
 
-def test_parse_accounts_sites_players_and_aliases():
-    accounts = parse_accounts(
-        "lichess:Carol@carol, chess.com:carol_cc@carol\ncc:friend ,li:other@pal"
-    )
+def test_parse_accounts_sites_and_aliases():
+    accounts = parse_accounts("lichess:Carol, chess.com:carol_cc\ncc:friend ,li:other")
     assert accounts == [
-        Account("lichess", "Carol", "carol"),
-        Account("chesscom", "carol_cc", "carol"),
-        Account("chesscom", "friend", "friend"),
-        Account("lichess", "other", "pal"),
+        Account("lichess", "Carol"),
+        Account("chesscom", "carol_cc"),
+        Account("chesscom", "friend"),
+        Account("lichess", "other"),
     ]
 
 
 def test_parse_accounts_dedupes_case_insensitively():
     assert parse_accounts("lichess:Carol,lichess:carol") == [
-        Account("lichess", "Carol", "Carol")
+        Account("lichess", "Carol")
     ]
 
 
@@ -26,7 +24,7 @@ def test_parse_accounts_empty():
     assert parse_accounts(" , ,") == []
 
 
-@pytest.mark.parametrize("bad", ["carol", "lichess:", "fics:carol"])
+@pytest.mark.parametrize("bad", ["carol", "lichess:", "fics:carol", "lichess:carol@me"])
 def test_parse_accounts_rejects_bad_entries(bad):
     with pytest.raises(ValueError):
         parse_accounts(bad)

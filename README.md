@@ -3,7 +3,7 @@
 Pulls your games from lichess and chess.com, runs Stockfish over your moves,
 and finds the mistakes you make **repeatedly**: the same bad move in the same
 position, weak opening lines, and recurring tactical blind spots. Tracks any
-number of accounts on both sites, grouped into players.
+number of accounts on both sites; results cover them all together or one at a time.
 
 See [PLAN.md](PLAN.md) for the design and milestones. Status: ingest, the
 accounts web page and engine analysis are done.
@@ -14,7 +14,7 @@ All configuration is environment variables; see [.env.example](.env.example).
 
 | Variable | Purpose |
 |---|---|
-| `CHESS_ACCOUNTS` | `site:username[@player]`, comma separated. `site` is `lichess` or `chesscom`. Accounts with the same `@player` are analysed together. |
+| `CHESS_ACCOUNTS` | `site:username`, comma separated. `site` is `lichess` or `chesscom`. Optional: accounts can be added from the web UI instead. |
 | `LICHESS_TOKENS` | Optional `username:token` pairs, one lichess personal API token per account. |
 | `LICHESS_TOKEN` | Optional fallback token for lichess accounts without their own. |
 | `CHESS_DB_PATH` | SQLite path, default `data/chess.db`. |
@@ -35,7 +35,7 @@ cp .env.example .env   # edit
 set -a; . ./.env; set +a
 
 python -m chessmine ingest              # all accounts, incremental
-python -m chessmine ingest --player me  # one player's accounts
+python -m chessmine ingest --account lichess:AliceChess  # one account
 python -m chessmine analyze             # Stockfish over games not yet analysed
 python -m chessmine analyze --limit 50  # newest 50 pending games only
 python -m chessmine analyze --years 2   # only games from the last 2 years
@@ -72,7 +72,7 @@ The worker (`serve` or `worker`) ingests every account hourly, then queues an
 analysis job for any new games in the `ANALYSIS_SINCE_YEARS` window. An
 account added from the web gets its own job (same window) as soon as its
 first sync finishes, and the Analysis page can queue any window for
-everyone, one player, or one account. Jobs
+every account or just one. Jobs
 live in the `analysis_jobs` table and run one at a time, oldest first, each
 working backwards from today. Cancelling a running job stops it within a
 couple of seconds: games not yet started are dropped, games on the engines
@@ -93,7 +93,7 @@ before it, not still clearly won after). Games are named from lichess's
 vendored in `chessmine/openings/`), by position, so transpositions get the
 right name.
 
-The pages, all filterable by player, site, time control, colour, period,
+The pages, all filterable by account, site, time control, colour, period,
 rated, "only mistakes that mattered" and whether inaccuracies count:
 
 - **Overview** (`/`): accuracy, mistakes per game and score, monthly trends,
@@ -120,19 +120,18 @@ Boards and charts are SVG rendered on the server (`python-chess`'s
 
 ## Web UI
 
-`/accounts` lists tracked accounts grouped by player. From it you can:
+`/accounts` lists tracked accounts. From it you can:
 
 - **Add** a lichess or chess.com username. The username is checked against
   the site (and given its proper capitalization), then its games are
   fetched straight away.
-- **Regroup** an account under a different player, or **delete** it along
-  with its games.
+- **Delete** an account along with its games.
 - **Sync** one account or all of them. One sync runs at a time; extra
   requests queue behind it.
 
 `/analysis` shows the running job (progress, rate, time left), the queue,
 and recent jobs. From it you can **queue** an analysis of the last year, the
-last two years or all games, for everyone or one player, and **cancel** the
+last two years or all games, for every account or one, and **cancel** the
 running job or remove queued ones. Jobs only run where the worker runs
 (`serve` or `worker`), not under `web` alone.
 

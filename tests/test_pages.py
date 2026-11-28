@@ -18,8 +18,8 @@ from .test_insights import HANG_QUEEN_2
 def client(tmp_path):
     cfg = load({"CHESS_DB_PATH": str(tmp_path / "p.db")})
     conn = db.connect(cfg.db_path)
-    acct = db.add_web_account(conn, Account("lichess", "me", "me"))
-    db.add_web_account(conn, Account("chesscom", "other", "someone"))
+    acct = db.add_web_account(conn, Account("lichess", "me"))
+    db.add_web_account(conn, Account("chesscom", "other"))
     for g in (make_game("g1", HANG_QUEEN), make_game("g2", HANG_QUEEN),
               make_game("g3", HANG_QUEEN_2), make_game("g4", SHARED_OPENING)):
         db.insert_game(conn, acct, g)
@@ -46,7 +46,7 @@ def test_overview(client):
     r = client.get("/?color=black&tc=blitz")
     assert "No analysed games match" in r.text
     assert 'href="/repeats?tc=blitz&amp;color=black"' in r.text
-    assert "everyone" in r.text  # two players: player picker shown
+    assert 'name="account"' in r.text  # two accounts: account picker shown
 
 
 def test_repeats_tabs(client):

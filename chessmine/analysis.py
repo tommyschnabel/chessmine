@@ -427,7 +427,6 @@ def reclassify(conn: sqlite3.Connection, eval_key: str) -> int:
 def _pending_query(
     select: str,
     eval_key: str,
-    player: str | None,
     since: int | None,
     account_id: int | None = None,
     retry_failed: bool = True,
@@ -439,9 +438,6 @@ def _pending_query(
         WHERE (ga.game_id IS NULL OR ga.eval_key != ?)
     """
     args: list = [eval_key]
-    if player:
-        query += " AND a.player = ?"
-        args.append(player)
     if since is not None:
         query += " AND g.played_at >= ?"
         args.append(since)
@@ -458,7 +454,6 @@ def pending_games(
     conn: sqlite3.Connection,
     eval_key: str,
     *,
-    player: str | None = None,
     since: int | None = None,
     account_id: int | None = None,
     retry_failed: bool = True,
@@ -472,7 +467,7 @@ def pending_games(
     doesn't retry a broken game forever; a job queued by hand still does.
     """
     query, args = _pending_query(
-        "g.id, g.pgn, g.color, g.time_control", eval_key, player, since, account_id,
+        "g.id, g.pgn, g.color, g.time_control", eval_key, since, account_id,
         retry_failed,
     )
     query += " ORDER BY g.played_at DESC, g.id DESC"
@@ -486,13 +481,12 @@ def count_pending(
     conn: sqlite3.Connection,
     eval_key: str,
     *,
-    player: str | None = None,
     since: int | None = None,
     account_id: int | None = None,
     retry_failed: bool = True,
 ) -> int:
     query, args = _pending_query(
-        "COUNT(*)", eval_key, player, since, account_id, retry_failed
+        "COUNT(*)", eval_key, since, account_id, retry_failed
     )
     return conn.execute(query, args).fetchone()[0]
 
@@ -551,7 +545,6 @@ def analyze(
     depth: int,
     evaluator_factory: Callable[[], Evaluator],
     workers: int = 1,
-    player: str | None = None,
     since: int | None = None,
     account_id: int | None = None,
     retry_failed: bool = True,
@@ -569,7 +562,7 @@ def analyze(
     eval_key = analysis_key(depth)
     report = Report(reclassified=reclassify(conn, eval_key))
     games = pending_games(
-        conn, eval_key, player=player, since=since, account_id=account_id,
+        conn, eval_key, since=since, account_id=account_id,
         retry_failed=retry_failed, limit=limit,
     )
     report.total = len(games)

@@ -42,7 +42,7 @@
   <h2>Queue</h2>
   {% if queue %}
   <div class="scroll-x"><table>
-    <thead><tr><th>#</th><th>Games</th><th>Whose</th><th class="opt">From</th><th>Queued</th><th></th></tr></thead>
+    <thead><tr><th>#</th><th>Games</th><th>Account</th><th class="opt">From</th><th>Queued</th><th></th></tr></thead>
     <tbody>
     {% for j in queue %}
       <tr>
@@ -65,7 +65,7 @@
   {% if recent %}
   <h2>Recent</h2>
   <div class="scroll-x"><table>
-    <thead><tr><th class="opt">#</th><th>Games</th><th>Whose</th><th>Status</th><th class="num">Analysed</th><th class="opt">Took</th><th>Finished</th></tr></thead>
+    <thead><tr><th class="opt">#</th><th>Games</th><th>Account</th><th>Status</th><th class="num">Analysed</th><th class="opt">Took</th><th>Finished</th></tr></thead>
     <tbody>
     {% for j in recent %}
       <tr>

@@ -105,7 +105,6 @@ class Worker:
                     depth=self.cfg.analysis_depth,
                     evaluator_factory=self.evaluator_factory,
                     workers=self.cfg.analysis_workers,
-                    player=job["player"],
                     since=job["since"],
                     account_id=job["account_id"],
                     # Scheduled jobs skip games that already failed; one

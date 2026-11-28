@@ -71,7 +71,7 @@ ACCT = 1
 @pytest.fixture
 def conn():
     conn = db.connect(":memory:")
-    assert db.add_web_account(conn, Account("lichess", "me", "me")) == ACCT
+    assert db.add_web_account(conn, Account("lichess", "me")) == ACCT
     return conn
 
 

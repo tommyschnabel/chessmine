@@ -27,7 +27,7 @@ def env(tmp_path):
         CD_ARCHIVES: FakeResponse(body={"archives": []}),
     }
     session = FakeSession(routes)
-    cfg = load({"CHESS_DB_PATH": str(tmp_path / "t.db"), "CHESS_ACCOUNTS": "lichess:envuser@me"})
+    cfg = load({"CHESS_DB_PATH": str(tmp_path / "t.db"), "CHESS_ACCOUNTS": "lichess:envuser"})
     spawned = []
     runner = SyncRunner(cfg, lambda: session, spawn=spawned.append)
     client = TestClient(create_app(cfg, session_factory=lambda: session, runner=runner))
@@ -54,13 +54,12 @@ def test_accounts_page_lists_env_account(env):
 
 def test_add_lichess_account_uses_canonical_name_and_syncs(env):
     client, conn, session, runner, run_spawned = env
-    r = client.post("/accounts", data={"site": "lichess", "username": " @alicechess ", "player": "carol"},
-                    headers=HX)
+    r = client.post("/accounts", data={"site": "lichess", "username": " @alicechess "}, headers=HX)
     assert r.status_code == 200
     assert "Added lichess account AliceChess" in r.text
     assert 'hx-trigger="every 2s"' in r.text  # sync status starts polling
     row = accounts(conn)[("lichess", "AliceChess")]
-    assert (row["player"], row["source"]) == ("carol", "web")
+    assert row["source"] == "web"
 
     run_spawned()
     assert not runner.running
@@ -71,10 +70,10 @@ def test_add_lichess_account_uses_canonical_name_and_syncs(env):
     assert "1 new games" in status.text
 
 
-def test_add_chesscom_account_player_defaults_to_username(env):
+def test_add_chesscom_account_uses_canonical_name(env):
     client, conn, *_ = env
     client.post("/accounts", data={"site": "chesscom", "username": "BOBPLAYS1"}, headers=HX)
-    assert accounts(conn)[("chesscom", "BobPlays1")]["player"] == "BobPlays1"
+    assert ("chesscom", "BobPlays1") in accounts(conn)
 
 
 @pytest.mark.parametrize(
@@ -111,14 +110,11 @@ def test_non_htmx_post_redirects_or_shows_full_page_error(env):
     assert bad.status_code == 400 and "<html" in bad.text and "No open lichess" in bad.text
 
 
-def test_regroup_and_delete_web_account(env):
+def test_delete_web_account(env):
     client, conn, _, _, run_spawned = env
     client.post("/accounts", data={"site": "lichess", "username": "AliceChess"}, headers=HX)
     run_spawned()
     id = accounts(conn)[("lichess", "AliceChess")]["id"]
-
-    client.post(f"/accounts/{id}/player", data={"player": "me"}, headers=HX)
-    assert accounts(conn)[("lichess", "AliceChess")]["player"] == "me"
 
     r = client.post(f"/accounts/{id}/delete", headers=HX)
     assert "deleted" in r.text
@@ -126,12 +122,10 @@ def test_regroup_and_delete_web_account(env):
     assert conn.execute("SELECT COUNT(*) FROM games").fetchone()[0] == 0
 
 
-def test_env_account_cannot_be_deleted_or_regrouped(env):
+def test_env_account_cannot_be_deleted(env):
     client, conn, *_ = env
     id = accounts(conn)[("lichess", "envuser")]["id"]
     assert "CHESS_ACCOUNTS" in client.post(f"/accounts/{id}/delete", headers=HX).text
-    assert "CHESS_ACCOUNTS" in client.post(f"/accounts/{id}/player", data={"player": "x"},
-                                           headers=HX).text
     assert ("lichess", "envuser") in accounts(conn)
 
 
@@ -191,13 +185,14 @@ def test_analysis_page_queue_and_cancel(env):
     assert "Nothing running" in page.text and "last 2 years" in page.text
     assert 'href="/analysis"' in page.text
 
-    r = client.post("/analysis/jobs", data={"window": "2y", "player": ""}, headers=HX)
+    r = client.post("/analysis/jobs", data={"window": "2y", "account": ""}, headers=HX)
     assert "Queued analysis of last 2 years." in r.text
     assert 'hx-trigger="every 2s"' in r.text  # polls while work is queued
     r = client.post("/analysis/jobs", data={"window": "2y"}, headers=HX)
     assert "already queued" in r.text
-    r = client.post("/analysis/jobs", data={"window": "1y", "player": "me"}, headers=HX)
-    assert "for me" in r.text
+    acct = accounts(conn)[("lichess", "envuser")]["id"]
+    r = client.post("/analysis/jobs", data={"window": "1y", "account": str(acct)}, headers=HX)
+    assert "for envuser (lichess)" in r.text
     assert len(jobs.queued(conn)) == 2
 
     running = jobs.claim_next(conn)
@@ -219,8 +214,8 @@ def test_analysis_rejects_bad_input_and_works_without_js(env):
     client, conn, *_ = env
     r = client.post("/analysis/jobs", data={"window": "5y"})
     assert r.status_code == 400 and "Pick a time window" in r.text
-    r = client.post("/analysis/jobs", data={"window": "all", "player": "nobody"}, headers=HX)
-    assert "No player named nobody" in r.text
+    r = client.post("/analysis/jobs", data={"window": "all", "account": "999"}, headers=HX)
+    assert "No such account" in r.text
     r = client.post("/analysis/jobs", data={"window": "all"}, follow_redirects=False)
     assert r.status_code == 303 and r.headers["location"] == "/analysis"
     assert client.post("/analysis/jobs/999/cancel", headers=HX).text.count("No such job") == 1
@@ -233,15 +228,14 @@ def test_duration_filter():
 
 def test_new_account_queues_its_analysis_after_first_sync(env):
     client, conn, _, runner, run_spawned = env
-    client.post("/accounts", data={"site": "lichess", "username": "AliceChess", "player": "carol"},
-                headers=HX)
+    client.post("/accounts", data={"site": "lichess", "username": "AliceChess"}, headers=HX)
     assert jobs.queued(conn) == []  # not before its games are in
     run_spawned()
     queued = jobs.queued(conn)
     assert len(queued) == 1
     job = queued[0]
     assert job["account_id"] == accounts(conn)[("lichess", "AliceChess")]["id"]
-    assert (job["scope"], job["player"]) == ("all games", None)
+    assert job["scope"] == "all games"
     assert "AliceChess (lichess)" in client.get("/analysis/jobs").text
 
     runner.start()  # later syncs of the same account don't queue again
@@ -249,22 +243,18 @@ def test_new_account_queues_its_analysis_after_first_sync(env):
     assert len(jobs.queued(conn)) == 1
 
 
-def test_analysis_queue_by_account_or_player(env):
+def test_analysis_queue_by_account(env):
     client, conn, *_ = env
     acct = accounts(conn)[("lichess", "envuser")]["id"]
     page = client.get("/analysis")
-    assert f'value="account:{acct}"' in page.text
-    r = client.post("/analysis/jobs", data={"window": "1y", "games_of": f"account:{acct}"},
-                    headers=HX)
+    assert f'<option value="{acct}">envuser (lichess)</option>' in page.text
+    r = client.post("/analysis/jobs", data={"window": "1y", "account": str(acct)}, headers=HX)
     assert "last year for envuser (lichess)" in r.text
-    r = client.post("/analysis/jobs", data={"window": "1y", "games_of": "player:me"}, headers=HX)
-    assert "Queued analysis of last year for me." in r.text  # distinct from the account job
-    assert [(j["account_id"], j["player"]) for j in jobs.queued(conn)] == [(acct, None), (None, "me")]
-    r = client.post("/analysis/jobs", data={"window": "1y", "games_of": "account:999"}, headers=HX)
+    r = client.post("/analysis/jobs", data={"window": "1y"}, headers=HX)
+    assert "Queued analysis of last year." in r.text  # distinct from the account job
+    assert [j["account_id"] for j in jobs.queued(conn)] == [acct, None]
+    r = client.post("/analysis/jobs", data={"window": "1y", "account": "x"}, headers=HX)
     assert "No such account" in r.text
-    r = client.post("/analysis/jobs", data={"window": "1y", "games_of": "bogus"}, headers=HX)
-    assert "Pick whose games" in r.text
-
 
 def test_new_account_waits_for_a_successful_sync_before_analysis(env):
     client, conn, session, runner, run_spawned = env

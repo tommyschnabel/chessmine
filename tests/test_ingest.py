@@ -66,10 +66,11 @@ def test_chesscom_sync_refetches_cursor_month_only():
     assert [c["url"] for c in session.calls] == [CC_ARCHIVES, CC_MAR]
 
 
-def test_multiple_accounts_players_and_filter():
-    cfg, conn = setup(
-        {"CHESS_ACCOUNTS": "lichess:Carol@carol,chesscom:carol_cc@carol,lichess:rival"}
-    )
+def test_multiple_accounts_and_filter():
+    cfg, conn = setup({"CHESS_ACCOUNTS": "lichess:Carol,chesscom:carol_cc,lichess:rival"})
+    ingest.seed_accounts(conn, cfg)
+    mine = [db.account_id(conn, "lichess", "Carol"), db.account_id(conn, "chesscom", "carol_cc")]
+    rival = [db.account_id(conn, "lichess", "rival")]
     rival_url = lichess.EXPORT_URL.format(username="rival")
     routes = {
         LI_URL: FakeResponse(lines=[lichess_game()]),
@@ -77,11 +78,11 @@ def test_multiple_accounts_players_and_filter():
         CC_ARCHIVES: FakeResponse(body={"archives": [CC_MAR]}),
         CC_MAR: FakeResponse(body={"games": [chesscom_game()]}),
     }
-    assert ingest.sync_all(conn, FakeSession(routes), cfg, player="carol").added == {
+    assert ingest.sync_all(conn, FakeSession(routes), cfg, account_ids=mine).added == {
         "lichess:Carol": 1,
         "chesscom:carol_cc": 1,
     }
-    assert ingest.sync_all(conn, FakeSession(routes), cfg, player="rival").added == {"lichess:rival": 1}
+    assert ingest.sync_all(conn, FakeSession(routes), cfg, account_ids=rival).added == {"lichess:rival": 1}
     colors = conn.execute(
         "SELECT a.username, g.color FROM games g JOIN accounts a ON a.id = g.account_id "
         "WHERE g.site_game_id = 'abcd1234' ORDER BY a.username"
@@ -114,15 +115,6 @@ def test_sync_selected_account_ids():
     report = ingest.sync_all(conn, session, cfg, account_ids=[carol], on_account=labels.append)
     assert report.added == {"lichess:Carol": 1}
     assert labels == ["lichess:Carol"]
-
-
-def test_player_regrouping_updates_existing_account():
-    cfg, conn = setup({"CHESS_ACCOUNTS": "lichess:Carol"})
-    ingest.seed_accounts(conn, cfg)
-    cfg2 = load({"CHESS_ACCOUNTS": "lichess:carol@me"})
-    ingest.seed_accounts(conn, cfg2)
-    rows = conn.execute("SELECT username, player FROM accounts").fetchall()
-    assert [tuple(r) for r in rows] == [("Carol", "me")]
 
 
 def test_backfill_lichess_judgements_only_fills_missing():

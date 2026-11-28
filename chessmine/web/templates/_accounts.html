@@ -4,34 +4,21 @@
   {% if error %}<p class="flash bad" role="alert">{{ error }}</p>{% endif %}
   {% if notice %}<p class="flash good" role="status">{{ notice }}</p>{% endif %}
 
-  {% if players %}
+  {% if accounts %}
   <div class="scroll-x"><table>
     <thead>
-      <tr><th>Site</th><th>Username</th><th class="num">Games</th><th class="opt">Last synced</th><th>Player</th><th></th></tr>
+      <tr><th>Site</th><th>Username</th><th class="num">Games</th><th class="opt">Last synced</th><th></th></tr>
     </thead>
-    {% for player, rows in players %}
     <tbody>
-      <tr class="player-row"><th colspan="6">{{ player }}</th></tr>
-      {% for a in rows %}
+      {% for a in accounts %}
       <tr>
         <td>{{ site_names[a.site] }}</td>
-        <td><a href="{{ profile_urls[a.site].format(a.username) }}" target="_blank" rel="noopener">{{ a.username }}</a></td>
+        <td><a href="{{ profile_urls[a.site].format(a.username) }}" target="_blank" rel="noopener">{{ a.username }}</a>
+          {% if a.source == "env" %}<span class="tag" title="Set in CHESS_ACCOUNTS; change it there">env</span>{% endif %}</td>
         <td class="num">{{ a.games }}</td>
         <td class="opt">
           {{ a.last_run | ago }}
           {% if a.last_error %}<div class="bad small" title="{{ a.last_error }}">last sync failed</div>{% endif %}
-        </td>
-        <td>
-          {% if a.source == "env" %}
-            {{ a.player }} <span class="tag" title="Set in CHESS_ACCOUNTS; change it there">env</span>
-          {% else %}
-            <form class="inline" method="post" action="/accounts/{{ a.id }}/player"
-                  hx-post="/accounts/{{ a.id }}/player" hx-target="#accounts" hx-swap="outerHTML">
-              <input name="player" value="{{ a.player }}" list="player-names" required size="12"
-                     aria-label="Player for {{ a.username }}">
-              <button type="submit">Save</button>
-            </form>
-          {% endif %}
         </td>
         <td class="actions">
           <form class="inline" method="post" action="/sync" hx-post="/sync" hx-target="#sync" hx-swap="outerHTML">
@@ -49,7 +36,6 @@
       </tr>
       {% endfor %}
     </tbody>
-    {% endfor %}
   </table></div>
   {% else %}
   <p class="muted">No accounts yet. Add one below.</p>
@@ -67,12 +53,6 @@
     <label>Username
       <input name="username" value="{{ form.username or '' }}" required autocomplete="off" spellcheck="false">
     </label>
-    <label>Player <span class="muted">(groups accounts; defaults to username)</span>
-      <input name="player" value="{{ form.player or '' }}" list="player-names" autocomplete="off">
-    </label>
     <button type="submit">Add</button>
   </form>
-  <datalist id="player-names">
-    {% for p in player_names %}<option value="{{ p }}">{% endfor %}
-  </datalist>
 </div>

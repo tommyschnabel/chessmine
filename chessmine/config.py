@@ -1,12 +1,10 @@
 """Configuration from environment variables.
 
 CHESS_ACCOUNTS   Comma (or newline) separated accounts to track, each
-                 ``site:username[@player]``. ``site`` is ``lichess`` or
-                 ``chesscom`` (aliases: ``li``, ``chess.com``, ``cc``).
-                 ``player`` groups accounts belonging to one person so their
-                 mistakes are mined together across sites; it defaults to the
-                 username.
-                 e.g. ``lichess:carol@carol,chesscom:carol_cc@carol,lichess:friend``
+                 ``site:username``. ``site`` is ``lichess`` or ``chesscom``
+                 (aliases: ``li``, ``chess.com``, ``cc``). Accounts can also be
+                 added from the web UI.
+                 e.g. ``lichess:carol,chesscom:carol_cc``
 
 LICHESS_TOKENS   Optional per-account lichess personal API tokens,
                  ``username:token`` pairs separated by commas. A token raises
@@ -47,7 +45,6 @@ SITE_ALIASES = {
 class Account:
     site: str
     username: str
-    player: str
 
 
 def parse_accounts(raw: str) -> list[Account]:
@@ -57,13 +54,10 @@ def parse_accounts(raw: str) -> list[Account]:
         entry = entry.strip()
         if not entry:
             continue
-        spec, _, player = entry.partition("@")
-        site_raw, sep, username = spec.partition(":")
+        site_raw, sep, username = entry.partition(":")
         username = username.strip()
-        if not sep or not username:
-            raise ValueError(
-                f"bad CHESS_ACCOUNTS entry {entry!r}: expected site:username[@player]"
-            )
+        if not sep or not username or "@" in username:
+            raise ValueError(f"bad CHESS_ACCOUNTS entry {entry!r}: expected site:username")
         site = SITE_ALIASES.get(site_raw.strip().lower())
         if site is None:
             raise ValueError(
@@ -73,7 +67,7 @@ def parse_accounts(raw: str) -> list[Account]:
         if key in seen:
             continue
         seen.add(key)
-        accounts.append(Account(site, username, player.strip() or username))
+        accounts.append(Account(site, username))
     return accounts
 
 

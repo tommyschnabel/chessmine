@@ -24,7 +24,7 @@ REPERTOIRE_MAX_PLY = 16
 
 @dataclass(frozen=True)
 class Filter:
-    player: str | None = None
+    account: int | None = None  # accounts.id
     site: str | None = None  # lichess | chesscom
     time_class: str | None = None
     color: str | None = None  # white | black
@@ -39,7 +39,7 @@ class Filter:
         """WHERE clause over games g JOIN accounts a."""
         clauses, args = ["1"], []
         for column, value in (
-            ("a.player", self.player), ("a.site", self.site),
+            ("a.id", self.account), ("a.site", self.site),
             ("g.time_class", self.time_class), ("g.color", self.color),
             ("g.book_family", self.opening),
         ):
@@ -337,7 +337,7 @@ def breakdown(conn: sqlite3.Connection, f: Filter, dimension: str) -> list[dict]
 def game(conn: sqlite3.Connection, game_id: int) -> dict | None:
     row = conn.execute(
         """
-        SELECT g.*, a.site, a.username, a.player, ga.accuracy, ga.blunders, ga.mistakes,
+        SELECT g.*, a.site, a.username, ga.accuracy, ga.blunders, ga.mistakes,
                ga.inaccuracies, ga.eval_key
         FROM games g JOIN accounts a ON a.id = g.account_id
         LEFT JOIN game_analysis ga ON ga.game_id = g.id

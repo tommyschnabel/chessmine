@@ -100,10 +100,10 @@ def test_analysis_and_reclassify_fill_features(conn, monkeypatch):
 
 @pytest.fixture
 def mined(conn):
-    db.add_web_account(conn, Account("chesscom", "other", "someone"))
+    db.add_web_account(conn, Account("chesscom", "other"))
     add(conn, make_game("g1", HANG_QUEEN), make_game("g2", HANG_QUEEN),
         make_game("g3", HANG_QUEEN_2), make_game("g4", SHARED_OPENING))
-    db.insert_game(conn, 2, make_game("x1", HANG_QUEEN))  # another player's
+    db.insert_game(conn, 2, make_game("x1", HANG_QUEEN))  # another account's
     conn.commit()
     run(conn, [])
     openings.label_games(conn)
@@ -111,19 +111,19 @@ def mined(conn):
 
 
 def test_repeats_find_same_move_in_same_position(mined):
-    f = insights.Filter(player="me")
+    f = insights.Filter(account=1)
     rows = insights.repeats(mined, f)
     assert len(rows) == 1
     r = rows[0]
     assert (r["move_san"], r["games"], r["reached"], r["kind"]) == ("Qh5", 2, 4, "blunder")
     assert r["best_san"] and r["avg_loss"] > 30
-    # Every player together: the other player's game counts too.
+    # Every account together: the other account's game counts too.
     assert insights.repeats(mined, insights.Filter())[0]["games"] == 3
     assert insights.repeats(mined, f, min_games=3) == []
 
 
 def test_trouble_spots_group_different_wrong_moves(mined):
-    rows = insights.trouble_spots(mined, insights.Filter(player="me"))
+    rows = insights.trouble_spots(mined, insights.Filter(account=1))
     assert len(rows) == 1
     # The material-only fake engine also dislikes 3. Nc3 (it leaves e4 hanging).
     assert set(rows[0]["moves_played"].split(",")) == {"Qh5", "Qxf6", "Nc3"}
@@ -131,8 +131,8 @@ def test_trouble_spots_group_different_wrong_moves(mined):
 
 
 def test_position_detail(mined):
-    key = insights.repeats(mined, insights.Filter(player="me"))[0]["fen_key"]
-    p = insights.position(mined, insights.Filter(player="me"), key)
+    key = insights.repeats(mined, insights.Filter(account=1))[0]["fen_key"]
+    p = insights.position(mined, insights.Filter(account=1), key)
     assert {m["move_san"]: m["games"] for m in p["moves"]} == {"Qh5": 2, "Qxf6": 1, "Nc3": 1}
     assert len(p["games"]) == 4
     qh5 = next(m for m in p["moves"] if m["move_san"] == "Qh5")
@@ -143,13 +143,13 @@ def test_position_detail(mined):
     # not the alphabetically last one ("mistake" > "blunder").
     mined.execute("UPDATE moves SET class = 'mistake' WHERE rowid = (SELECT MIN(rowid) "
                   "FROM moves WHERE fen_key = ? AND move_san = 'Qh5')", (key,))
-    p = insights.position(mined, insights.Filter(player="me"), key)
+    p = insights.position(mined, insights.Filter(account=1), key)
     classes = {m["move_san"]: m["class"] for m in p["moves"]}
     assert classes["Qh5"] == "blunder"
 
 
 def test_openings_and_breakdown(mined):
-    f = insights.Filter(player="me")
+    f = insights.Filter(account=1)
     rows = insights.openings(mined, f, min_games=1)
     assert [(r["line"], r["color"], r["games"]) for r in rows] == [("King's Pawn Game", "white", 4)]
     assert rows[0]["analysed"] == 4 and rows[0]["bad_per_game"] > 0
@@ -160,11 +160,11 @@ def test_openings_and_breakdown(mined):
     assert phases["opening"]["bad"] == 4
     pieces = {r["bucket"]: r for r in insights.breakdown(mined, f, "piece")}
     assert pieces["P"]["bad"] == 0 and pieces["P"]["bad_per_100"] == 0  # not NULL
-    assert insights.breakdown(mined, insights.Filter(player="me", color="black"), "phase") == []
+    assert insights.breakdown(mined, insights.Filter(account=1, color="black"), "phase") == []
 
 
 def test_summary_trend_and_game(mined):
-    f = insights.Filter(player="me")
+    f = insights.Filter(account=1)
     s = insights.summary(mined, f)
     assert s["games"] == 4 and s["bad_per_game"] == pytest.approx(1.0)
     assert sum(r["games"] for r in insights.trend(mined, f)) == 4

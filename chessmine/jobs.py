@@ -35,7 +35,6 @@ def enqueue(
     conn: sqlite3.Connection,
     *,
     years: int | None,
-    player: str | None = None,
     account_id: int | None = None,
     source: str = "web",
     now: float | None = None,
@@ -52,17 +51,16 @@ def enqueue(
             f"""
             SELECT id FROM analysis_jobs
             WHERE status IN ({",".join("?" * len(statuses))})
-              AND scope = ? AND player IS ? AND account_id IS ?
+              AND scope = ? AND account_id IS ?
             ORDER BY id LIMIT 1
             """,
-            (*statuses, scope, player, account_id),
+            (*statuses, scope, account_id),
         ).fetchone()
         if existing:
             return existing[0], False
         cur = conn.execute(
-            "INSERT INTO analysis_jobs (scope, since, player, account_id, source) "
-            "VALUES (?, ?, ?, ?, ?)",
-            (scope, since_for(years, now), player, account_id, source),
+            "INSERT INTO analysis_jobs (scope, since, account_id, source) VALUES (?, ?, ?, ?)",
+            (scope, since_for(years, now), account_id, source),
         )
     return cur.lastrowid, True
 
@@ -198,13 +196,13 @@ def recent(conn: sqlite3.Connection, limit: int = 10) -> list[sqlite3.Row]:
 
 
 def who(job) -> str:
-    """'AliceChess (lichess)', 'carol' or 'everyone'."""
+    """'AliceChess (lichess)' or 'everyone'."""
     if job["account_id"] is not None:
         if job["account_username"]:
             site = "chess.com" if job["account_site"] == "chesscom" else job["account_site"]
             return f"{job['account_username']} ({site})"
         return "deleted account"
-    return job["player"] or "everyone"
+    return "everyone"
 
 
 def rate_and_eta(job: sqlite3.Row, now: float | None = None) -> tuple[float | None, float | None]:

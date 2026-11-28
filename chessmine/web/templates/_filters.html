@@ -1,10 +1,10 @@
 <form class="filters" method="get" onchange="this.requestSubmit()">
   {% for k, v in (extra_hidden or {}).items() %}<input type="hidden" name="{{ k }}" value="{{ v }}">{% endfor %}
-  {% if players|length > 1 %}
-  <label>Player
-    <select name="player">
-      <option value="">everyone</option>
-      {% for p in players %}<option {% if f.player == p %}selected{% endif %}>{{ p }}</option>{% endfor %}
+  {% if accounts|length > 1 %}
+  <label>Account
+    <select name="account">
+      <option value="">all</option>
+      {% for a in accounts %}<option value="{{ a.id }}" {% if f.account == a.id %}selected{% endif %}>{{ a.username }} ({{ site_names[a.site] }})</option>{% endfor %}
     </select>
   </label>
   {% endif %}

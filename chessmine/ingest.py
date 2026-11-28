@@ -121,22 +121,18 @@ def sync_all(
     session: requests.Session,
     cfg: Config,
     *,
-    player: str | None = None,
     account_ids: list[int] | None = None,
     on_account: Callable[[str], None] | None = None,
     **get_kwargs,
 ) -> Report:
-    """Sync every account, or one player's, or the given account ids.
+    """Sync every account, or the given account ids.
 
     One account failing (renamed, closed, site down) doesn't stop the rest;
     its error is kept in sync_state for the web UI.
     """
     seed_accounts(conn, cfg)
     query, args = "SELECT * FROM accounts", []
-    if player:
-        query += " WHERE player = ?"
-        args.append(player)
-    elif account_ids is not None:
+    if account_ids is not None:
         query += f" WHERE id IN ({','.join('?' * len(account_ids))})"
         args.extend(account_ids)
     report = Report()

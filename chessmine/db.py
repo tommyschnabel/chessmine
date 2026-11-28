@@ -18,14 +18,13 @@ from collections.abc import Iterable
 from .config import Account
 from .sources.common import Game
 
-SCHEMA_VERSION = 8
+SCHEMA_VERSION = 9
 
 SCHEMA = """
 CREATE TABLE IF NOT EXISTS accounts (
     id         INTEGER PRIMARY KEY,
     site       TEXT NOT NULL CHECK (site IN ('lichess', 'chesscom')),
     username   TEXT NOT NULL COLLATE NOCASE,
-    player     TEXT NOT NULL,
     source     TEXT NOT NULL DEFAULT 'env' CHECK (source IN ('env', 'web')),
     created_at INTEGER NOT NULL DEFAULT (CAST(strftime('%s', 'now') AS INTEGER)),
     UNIQUE (site, username)
@@ -146,8 +145,7 @@ CREATE TABLE IF NOT EXISTS analysis_jobs (
                      CHECK (status IN ('queued', 'running', 'done', 'cancelled', 'failed')),
     scope            TEXT NOT NULL,     -- "last 2 years", "all games"
     since            INTEGER,           -- only games played at/after (unix s); NULL = all
-    player           TEXT,              -- NULL = every player
-    account_id       INTEGER,           -- set: only this account's games (overrides player)
+    account_id       INTEGER,           -- NULL = every account
     source           TEXT NOT NULL,     -- web | schedule | cli
     created_at       INTEGER NOT NULL DEFAULT (CAST(strftime('%s', 'now') AS INTEGER)),
     started_at       INTEGER,
@@ -194,6 +192,11 @@ MIGRATIONS: dict[int, list[str]] = {
         """DELETE FROM games WHERE pgn LIKE '%[SetUp "1"]%'
              AND pgn NOT LIKE '%[FEN "rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1"]%'""",
     ],
+    # Accounts are no longer grouped into players; filter by account instead.
+    9: [
+        "ALTER TABLE accounts DROP COLUMN player",
+        "ALTER TABLE analysis_jobs DROP COLUMN player",
+    ],
 }
 
 
@@ -231,6 +234,10 @@ def migrate(conn: sqlite3.Connection) -> None:
                         (table,),
                     ).fetchone():
                         continue  # added after this database's version; SCHEMA creates it whole
+                    if table and stmt.split()[3:5] == ["DROP", "COLUMN"] and stmt.split()[5] not in {
+                        r[1] for r in conn.execute(f"PRAGMA table_info({table})")
+                    }:
+                        continue  # the table came from a SCHEMA that never had it
                     conn.execute(stmt)
     # Idempotent; on a migrated database it only adds new tables/indexes.
     conn.executescript(SCHEMA)
@@ -243,11 +250,10 @@ def seed_env_accounts(conn: sqlite3.Connection, accounts: Iterable[Account]) -> 
     for account in accounts:
         conn.execute(
             """
-            INSERT INTO accounts (site, username, player, source) VALUES (?, ?, ?, 'env')
-            ON CONFLICT (site, username) DO UPDATE SET
-                player = excluded.player, source = 'env'
+            INSERT INTO accounts (site, username, source) VALUES (?, ?, 'env')
+            ON CONFLICT (site, username) DO UPDATE SET source = 'env'
             """,
-            (account.site, account.username, account.player),
+            (account.site, account.username),
         )
         keep.append(account_id(conn, account.site, account.username))
     marks = ",".join("?" * len(keep))
@@ -269,8 +275,8 @@ def add_web_account(conn: sqlite3.Connection, account: Account) -> int:
     if account_id(conn, account.site, account.username) is not None:
         raise AccountError(f"{account.site}:{account.username} is already tracked")
     cur = conn.execute(
-        "INSERT INTO accounts (site, username, player, source) VALUES (?, ?, ?, 'web')",
-        (account.site, account.username, account.player),
+        "INSERT INTO accounts (site, username, source) VALUES (?, ?, 'web')",
+        (account.site, account.username),
     )
     conn.commit()
     return cur.lastrowid
@@ -294,15 +300,6 @@ def delete_web_account(conn: sqlite3.Connection, id: int) -> None:
     conn.commit()
 
 
-def set_player(conn: sqlite3.Connection, id: int, player: str) -> None:
-    player = player.strip()
-    if not player:
-        raise AccountError("player name can't be empty")
-    _web_account(conn, id)
-    conn.execute("UPDATE accounts SET player = ? WHERE id = ?", (player, id))
-    conn.commit()
-
-
 def list_accounts(conn: sqlite3.Connection) -> list[sqlite3.Row]:
     return conn.execute(
         """
@@ -311,7 +308,7 @@ def list_accounts(conn: sqlite3.Connection) -> list[sqlite3.Row]:
         LEFT JOIN games g ON g.account_id = a.id
         LEFT JOIN sync_state s ON s.account_id = a.id
         GROUP BY a.id
-        ORDER BY a.player COLLATE NOCASE, a.site, a.username
+        ORDER BY a.site, a.username COLLATE NOCASE
         """
     ).fetchall()
 

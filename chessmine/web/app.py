@@ -10,7 +10,6 @@ import re
 import sqlite3
 import time
 from collections.abc import Callable, Iterator
-from itertools import groupby
 from pathlib import Path
 
 import requests
@@ -92,12 +91,7 @@ def create_app(
         return request.headers.get("HX-Request") == "true"
 
     def accounts_context(conn: sqlite3.Connection) -> dict:
-        accounts = db.list_accounts(conn)
-        return {
-            "players": [(p, list(rows)) for p, rows in groupby(accounts, key=lambda r: r["player"])],
-            "player_names": sorted({r["player"] for r in accounts}, key=str.lower),
-            "runner": runner,
-        }
+        return {"accounts": db.list_accounts(conn), "runner": runner}
 
     def render(
         request: Request,
@@ -131,10 +125,9 @@ def create_app(
         request: Request,
         site: str = Form(...),
         username: str = Form(...),
-        player: str = Form(""),
         conn=Depends(get_conn),
     ):
-        form = {"site": site, "username": username, "player": player}
+        form = {"site": site, "username": username}
         site_key = SITE_ALIASES.get(site.strip().lower())
         username = username.strip().removeprefix("@")
         if site_key is None:
@@ -163,9 +156,7 @@ def create_app(
                 error=f"No open {site_name} account named {username}.",
             )
         try:
-            id = db.add_web_account(
-                conn, Account(site_key, canonical, player.strip() or canonical)
-            )
+            id = db.add_web_account(conn, Account(site_key, canonical))
         except db.AccountError as exc:
             return render(request, conn, error=str(exc), form=form)
         runner.start([id], analyze=True)
@@ -174,14 +165,6 @@ def create_app(
             notice=f"Added {site_name} account {canonical}. Fetching its games now; "
                    "analysis is queued as soon as they're in.",
         )
-
-    @app.post("/accounts/{id}/player")
-    def regroup(request: Request, id: int, player: str = Form(...), conn=Depends(get_conn)):
-        try:
-            db.set_player(conn, id, player)
-        except db.AccountError as exc:
-            return render(request, conn, error=str(exc))
-        return render(request, conn, notice=f"Moved to player {player.strip()}.")
 
     @app.post("/accounts/{id}/delete")
     def delete(request: Request, id: int, conn=Depends(get_conn)):
@@ -240,11 +223,7 @@ def create_app(
         } | extra
 
     def picker_context(conn: sqlite3.Connection) -> dict:
-        accounts = db.list_accounts(conn)
-        return {
-            "player_names": sorted({r["player"] for r in accounts}, key=str.lower),
-            "accounts": accounts,
-        }
+        return {"accounts": db.list_accounts(conn)}
 
     def render_jobs(request: Request, conn: sqlite3.Connection, **extra) -> Response:
         if not is_htmx(request) and not extra.get("error"):
@@ -268,37 +247,24 @@ def create_app(
     def queue_job(
         request: Request,
         window: str = Form(...),
-        games_of: str = Form(""),
-        player: str = Form(""),
+        account: str = Form(""),
         conn=Depends(get_conn),
     ):
-        """games_of: '' (everyone), 'player:<name>' or 'account:<id>'.
-        A bare player field is still accepted for old forms and scripts."""
+        """account: '' for every account, else an account id."""
         if window not in jobs.WINDOWS:
             return render_jobs(request, conn, error="Pick a time window.")
         accounts = {r["id"]: r for r in db.list_accounts(conn)}
-        kind, _, value = games_of.partition(":")
         account_id = None
-        player = player.strip() or None
-        if kind == "player":
-            player = value.strip() or None
-        elif kind == "account":
-            if not value.isdigit() or int(value) not in accounts:
+        if account:
+            if not account.isdigit() or int(account) not in accounts:
                 return render_jobs(request, conn, error="No such account.")
-            account_id, player = int(value), None
-        elif games_of:
-            return render_jobs(request, conn, error="Pick whose games to analyse.")
-        if player is not None and player not in {a["player"] for a in accounts.values()}:
-            return render_jobs(request, conn, error=f"No player named {player}.")
+            account_id = int(account)
         years = jobs.WINDOWS[window]
-        _, created = jobs.enqueue(
-            conn, years=years, player=player, account_id=account_id, source="web"
-        )
+        _, created = jobs.enqueue(conn, years=years, account_id=account_id, source="web")
+        whose = ""
         if account_id is not None:
             a = accounts[account_id]
             whose = f" for {a['username']} ({SITE_NAMES[a['site']]})"
-        else:
-            whose = f" for {player}" if player else ""
         what = jobs.scope_for(years) + whose
         notice = f"Queued analysis of {what}." if created else f"Analysis of {what} is already queued."
         return render_jobs(request, conn, notice=notice)

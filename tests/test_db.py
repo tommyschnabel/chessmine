@@ -58,6 +58,7 @@ def test_migrates_v1_database(tmp_path):
         assert conn.execute("SELECT 1 FROM sqlite_master WHERE name = ?", (table,)).fetchone()
     cols = {r[1] for r in conn.execute("PRAGMA table_info(games)")}
     assert "site_judgements" in cols
+    assert "player" not in {r[1] for r in conn.execute("PRAGMA table_info(accounts)")}
 
 
 def test_refuses_newer_database(tmp_path):
@@ -68,14 +69,14 @@ def test_refuses_newer_database(tmp_path):
 
 
 def test_env_seeding_owns_env_accounts_and_hands_off_removed(conn):
-    db.seed_env_accounts(conn, [Account("lichess", "a", "p"), Account("chesscom", "b", "p")])
-    web_id = db.add_web_account(conn, Account("lichess", "w", "w"))
-    db.seed_env_accounts(conn, [Account("lichess", "A", "q")])
-    rows = {(r["site"], r["username"]): (r["player"], r["source"]) for r in db.list_accounts(conn)}
+    db.seed_env_accounts(conn, [Account("lichess", "a"), Account("chesscom", "b")])
+    web_id = db.add_web_account(conn, Account("lichess", "w"))
+    db.seed_env_accounts(conn, [Account("lichess", "A")])
+    rows = {(r["site"], r["username"]): r["source"] for r in db.list_accounts(conn)}
     assert rows == {
-        ("lichess", "a"): ("q", "env"),
-        ("chesscom", "b"): ("p", "web"),  # dropped from env, now the UI's
-        ("lichess", "w"): ("w", "web"),
+        ("lichess", "a"): "env",
+        ("chesscom", "b"): "web",  # dropped from env, now the UI's
+        ("lichess", "w"): "web",
     }
     db.seed_env_accounts(conn, [])
     assert {r["source"] for r in db.list_accounts(conn)} == {"web"}
@@ -83,27 +84,21 @@ def test_env_seeding_owns_env_accounts_and_hands_off_removed(conn):
 
 
 def test_add_web_account_rejects_duplicates_case_insensitively(conn):
-    db.add_web_account(conn, Account("lichess", "AliceChess", "carol"))
+    db.add_web_account(conn, Account("lichess", "AliceChess"))
     with pytest.raises(db.AccountError):
-        db.add_web_account(conn, Account("lichess", "alicechess", "x"))
-    db.add_web_account(conn, Account("chesscom", "AliceChess", "carol"))  # other site is fine
+        db.add_web_account(conn, Account("lichess", "alicechess"))
+    db.add_web_account(conn, Account("chesscom", "AliceChess"))  # other site is fine
 
 
 def test_env_accounts_are_read_only(conn):
-    db.seed_env_accounts(conn, [Account("lichess", "a", "a")])
+    db.seed_env_accounts(conn, [Account("lichess", "a")])
     id = db.account_id(conn, "lichess", "a")
     with pytest.raises(db.AccountError, match="CHESS_ACCOUNTS"):
         db.delete_web_account(conn, id)
-    with pytest.raises(db.AccountError):
-        db.set_player(conn, id, "other")
 
 
-def test_web_account_regroup_and_delete_cascades(conn):
-    id = db.add_web_account(conn, Account("lichess", "w", "w"))
-    db.set_player(conn, id, "  carol ")
-    assert db.list_accounts(conn)[0]["player"] == "carol"
-    with pytest.raises(db.AccountError):
-        db.set_player(conn, id, " ")
+def test_web_account_delete_cascades(conn):
+    id = db.add_web_account(conn, Account("lichess", "w"))
     db.set_cursor(conn, id, "1")
     db.delete_web_account(conn, id)
     assert db.list_accounts(conn) == []
@@ -115,7 +110,7 @@ def test_web_account_regroup_and_delete_cascades(conn):
 def test_v8_drops_games_from_set_up_positions(tmp_path):
     path = str(tmp_path / "v7.db")
     conn = db.connect(path)
-    acct = db.add_web_account(conn, Account("chesscom", "a", "a"))
+    acct = db.add_web_account(conn, Account("chesscom", "a"))
     odds = '[SetUp "1"]\n[FEN "rnbqkbnr/pppppppp/8/8/8/8/PPPPP1PP/RNBQKBNR w KQkq - 0 1"]\n\n1. e4 *'
     std = '[SetUp "1"]\n[FEN "rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1"]\n\n1. e4 *'
     for n, pgn in enumerate((odds, std, "1. e4 *")):
