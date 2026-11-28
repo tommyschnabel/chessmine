@@ -1,7 +1,7 @@
 name: Tests
 
-# Unit tests. Dependencies come from requirements-dev.txt, so a Renovate
-# upgrade that breaks the app fails here rather than in production.
+# Runs on every push and PR, including Renovate's, so a dependency bump that
+# breaks the app fails here rather than at deploy time.
 
 on:
   push:
