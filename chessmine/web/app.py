@@ -78,7 +78,25 @@ def create_app(
     templates.env.filters["ago"] = ago
     templates.env.filters["duration"] = duration
     templates.env.filters["who"] = jobs.who
-    templates.env.globals.update(site_names=SITE_NAMES, profile_urls=PROFILE_URLS)
+    templates.env.globals.update(
+        site_names=SITE_NAMES, profile_urls=PROFILE_URLS,
+        auth_enabled=cfg.auth_header is not None, anon_adds_per_hour=cfg.anon_adds_per_hour,
+    )
+
+    @app.middleware("http")
+    async def identify(request: Request, call_next):
+        # Templates read request.state.user / .authed.
+        user = request.headers.get(cfg.auth_header, "").strip() if cfg.auth_header else ""
+        request.state.user = user or None
+        request.state.authed = cfg.auth_header is None or bool(user)
+        return await call_next(request)
+
+    @app.get("/login")
+    def login(next: str = "/"):
+        """Have the proxy require sign-in on this path: once through, the
+        visitor goes back to where they were, now carrying the header."""
+        safe = next if next.startswith("/") and not next.startswith("//") and "\\" not in next else "/"
+        return RedirectResponse(safe, status_code=303)
 
     def get_conn() -> Iterator[sqlite3.Connection]:
         conn = db.connect(cfg.db_path, migrate_schema=False)
@@ -100,6 +118,7 @@ def create_app(
         error: str | None = None,
         notice: str | None = None,
         form: dict | None = None,
+        status: int = 400,
     ) -> Response:
         """After a POST: the fragment for HTMX, else redirect or full page."""
         if not is_htmx(request) and error is None:
@@ -107,8 +126,8 @@ def create_app(
         ctx = accounts_context(conn) | {"error": error, "notice": notice, "form": form or {}}
         name = "_accounts.html" if is_htmx(request) else "accounts.html"
         # HTMX only swaps 2xx responses, so errors stay 200 there.
-        status = 400 if error and not is_htmx(request) else 200
-        return templates.TemplateResponse(request, name, ctx, status_code=status)
+        code = status if error and not is_htmx(request) else 200
+        return templates.TemplateResponse(request, name, ctx, status_code=code)
 
     @app.get("/accounts", response_class=HTMLResponse)
     def accounts_page(request: Request, conn=Depends(get_conn)):
@@ -143,22 +162,38 @@ def create_app(
                 request, conn, form=form,
                 error=f"{site_name} account {username} is already tracked.",
             )
+        slot = None
+        if not request.state.authed:
+            slot, wait = db.reserve_anon_addition(conn, cfg.anon_adds_per_hour)
+            if slot is None:
+                return render(
+                    request, conn, form=form, status=429,
+                    error=f"Visitors who aren't signed in can add {cfg.anon_adds_per_hour} "
+                          f"accounts an hour between them. Try again in "
+                          f"{max(1, round(wait / 60))} min, or sign in.",
+                )
+        added = False
         try:
-            canonical = LOOKUP[site_key](session_factory(), username, max_tries=1)
-        except requests.RequestException:
-            return render(
-                request, conn, form=form,
-                error=f"Couldn't reach {site_name} to check that username. Try again.",
-            )
-        if canonical is None:
-            return render(
-                request, conn, form=form,
-                error=f"No open {site_name} account named {username}.",
-            )
-        try:
-            id = db.add_web_account(conn, Account(site_key, canonical))
-        except db.AccountError as exc:
-            return render(request, conn, error=str(exc), form=form)
+            try:
+                canonical = LOOKUP[site_key](session_factory(), username, max_tries=1)
+            except requests.RequestException:
+                return render(
+                    request, conn, form=form,
+                    error=f"Couldn't reach {site_name} to check that username. Try again.",
+                )
+            if canonical is None:
+                return render(
+                    request, conn, form=form,
+                    error=f"No open {site_name} account named {username}.",
+                )
+            try:
+                id = db.add_web_account(conn, Account(site_key, canonical))
+            except db.AccountError as exc:
+                return render(request, conn, error=str(exc), form=form)
+            added = True
+        finally:
+            if slot is not None and not added:
+                db.release_anon_addition(conn, slot)  # only real additions count
         runner.start([id], analyze=True)
         return render(
             request, conn,
@@ -168,6 +203,8 @@ def create_app(
 
     @app.post("/accounts/{id}/delete")
     def delete(request: Request, id: int, conn=Depends(get_conn)):
+        if not request.state.authed:
+            return render(request, conn, status=403, error="Sign in to delete accounts.")
         if runner.running:
             # The sync could be writing this account's games right now.
             return render(request, conn, error="A sync is running. Delete once it finishes.")

@@ -23,6 +23,16 @@ ANALYSIS_HASH_MB Hash table per engine process in MB (default 64).
 ANALYSIS_SINCE_YEARS  The worker's scheduled runs only analyze games from
                  the last N years (default 0 = all games). Runs started from
                  the web UI pick their own window.
+
+AUTH_HEADER      Optional request header carrying the signed-in user, set by
+                 an authenticating reverse proxy (e.g. ``Remote-User``).
+                 Unset: there is no login and every visitor can do
+                 everything. Set: a request without it is anonymous and can
+                 browse, sync and add accounts (rate limited), but not
+                 delete them. The proxy must strip or overwrite the header
+                 on requests it hasn't authenticated.
+ANON_ADDS_PER_HOUR  With AUTH_HEADER set: account additions allowed per hour
+                 from all anonymous visitors together (default 2, 0 = none).
 """
 
 from __future__ import annotations
@@ -109,6 +119,8 @@ class Config:
     analysis_workers: int = max(1, (os.cpu_count() or 2) // 2)
     analysis_hash_mb: int = 64
     analysis_since_years: int = 0  # 0 = all games
+    auth_header: str | None = None  # None = no login; everyone is trusted
+    anon_adds_per_hour: int = 2
 
     def lichess_token_for(self, username: str) -> str | None:
         return self.lichess_tokens.get(username.lower(), self.default_lichess_token)
@@ -125,4 +137,6 @@ def load(env: Mapping[str, str] = os.environ) -> Config:
         analysis_workers=_int(env, "ANALYSIS_WORKERS", max(1, (os.cpu_count() or 2) // 2)),
         analysis_hash_mb=_int(env, "ANALYSIS_HASH_MB", 64),
         analysis_since_years=_int(env, "ANALYSIS_SINCE_YEARS", 0, minimum=0),
+        auth_header=(env.get("AUTH_HEADER") or "").strip() or None,
+        anon_adds_per_hour=_int(env, "ANON_ADDS_PER_HOUR", 2, minimum=0),
     )

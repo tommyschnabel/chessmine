@@ -14,12 +14,13 @@ from __future__ import annotations
 import os
 import re
 import sqlite3
+import time
 from collections.abc import Callable, Iterable
 
 from .config import Account
 from .sources.common import Game
 
-SCHEMA_VERSION = 10
+SCHEMA_VERSION = 11
 
 SCHEMA = """
 CREATE TABLE IF NOT EXISTS accounts (
@@ -161,6 +162,13 @@ CREATE TABLE IF NOT EXISTS analysis_jobs (
 );
 
 CREATE INDEX IF NOT EXISTS analysis_jobs_status ON analysis_jobs (status, id);
+
+-- Accounts added by anonymous web visitors, for their shared hourly limit.
+-- Kept apart from accounts so deleting an account doesn't hand back a slot.
+CREATE TABLE IF NOT EXISTS anon_additions (
+    id       INTEGER PRIMARY KEY,
+    added_at INTEGER NOT NULL
+);
 """
 
 # MIGRATIONS[n] upgrades a version n-1 database to version n. A fresh
@@ -223,6 +231,7 @@ MIGRATIONS: dict[int, list[str | Callable[[sqlite3.Connection], None]]] = {
         "ALTER TABLE analysis_jobs DROP COLUMN player",
     ],
     10: [_american_spelling],
+    11: [],  # anon_additions; SCHEMA creates it
 }
 
 
@@ -309,6 +318,39 @@ def add_web_account(conn: sqlite3.Connection, account: Account) -> int:
     )
     conn.commit()
     return cur.lastrowid
+
+
+def reserve_anon_addition(
+    conn: sqlite3.Connection, limit: int, now: int | None = None, window: int = 3600
+) -> tuple[int | None, int]:
+    """Take one of the anonymous visitors' `limit` additions per `window`
+    seconds. Returns (slot id, 0), or (None, seconds until one frees up).
+    Count and insert share one write transaction, so two concurrent
+    requests can't both take the last slot."""
+    now = int(time.time()) if now is None else now
+    conn.execute("BEGIN IMMEDIATE")
+    try:
+        times = [r[0] for r in conn.execute(
+            "SELECT added_at FROM anon_additions WHERE added_at > ? ORDER BY added_at",
+            (now - window,),
+        )]
+        if len(times) >= limit:
+            conn.rollback()
+            wait = (times[len(times) - limit] + window - now) if limit else window
+            return None, max(wait, 1)
+        cur = conn.execute("INSERT INTO anon_additions (added_at) VALUES (?)", (now,))
+        conn.execute("DELETE FROM anon_additions WHERE added_at <= ?", (now - window,))
+        conn.commit()
+        return cur.lastrowid, 0
+    except BaseException:
+        conn.rollback()
+        raise
+
+
+def release_anon_addition(conn: sqlite3.Connection, slot: int) -> None:
+    """Give a slot back when the addition didn't happen."""
+    with conn:
+        conn.execute("DELETE FROM anon_additions WHERE id = ?", (slot,))
 
 
 def _web_account(conn: sqlite3.Connection, id: int) -> sqlite3.Row:

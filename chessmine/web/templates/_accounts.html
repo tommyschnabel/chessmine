@@ -25,7 +25,7 @@
             <input type="hidden" name="account_id" value="{{ a.id }}">
             <button type="submit">Sync</button>
           </form>
-          {% if a.source == "web" %}
+          {% if a.source == "web" and request.state.authed %}
           <form class="inline" method="post" action="/accounts/{{ a.id }}/delete"
                 hx-post="/accounts/{{ a.id }}/delete" hx-target="#accounts" hx-swap="outerHTML"
                 hx-confirm="Stop tracking {{ a.username }} and delete its {{ a.games }} games?">
@@ -42,6 +42,10 @@
   {% endif %}
 
   <h2>Add an account</h2>
+  {% if not request.state.authed %}
+  <p class="muted small">Without signing in, visitors can add {{ anon_adds_per_hour }} accounts an
+    hour between them, and only signed-in users can delete accounts.</p>
+  {% endif %}
   <form class="add" method="post" action="/accounts" hx-post="/accounts" hx-target="#accounts" hx-swap="outerHTML"
         hx-disabled-elt="find button">
     <label>Site

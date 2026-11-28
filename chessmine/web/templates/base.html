@@ -20,6 +20,10 @@
     <nav class="admin">
       <a href="/analysis">Analysis</a>
       <a href="/accounts">Accounts</a>
+      {% if auth_enabled %}
+        {% if request.state.user %}<span class="muted user" title="Signed in">{{ request.state.user }}</span>
+        {% else %}<a href="/login?next={{ request.url.path | urlencode }}">Sign in</a>{% endif %}
+      {% endif %}
     </nav>
   </header>
   <main>{% block content %}{% endblock %}</main>

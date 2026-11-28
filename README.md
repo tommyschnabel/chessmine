@@ -20,6 +20,8 @@ All configuration is environment variables; see [.env.example](.env.example).
 | `ANALYSIS_WORKERS` | Parallel engine processes, default half the CPUs. |
 | `ANALYSIS_HASH_MB` | Hash per engine process, default 64. |
 | `ANALYSIS_SINCE_YEARS` | Hourly scheduled analysis only covers the last N years. Default 0 = all games. |
+| `AUTH_HEADER` | Optional header naming the signed-in user, e.g. `Remote-User`. See [Signing in](#signing-in). |
+| `ANON_ADDS_PER_HOUR` | With `AUTH_HEADER` set, accounts anonymous visitors can add per hour, all together. Default 2. |
 
 Tokens need no scopes for game export. Create one at
 <https://lichess.org/account/oauth/token>.
@@ -142,6 +144,20 @@ running job or remove queued ones. Jobs only run where the worker runs
 Accounts from `CHESS_ACCOUNTS` are marked `env` and can only be changed in
 the env var. If you remove one from the env var, it stays in the database
 and becomes editable in the UI.
+
+### Signing in
+
+Signing in is optional. Without `AUTH_HEADER` there is no login and every
+visitor can do everything. With it set, a request carrying that header (with
+a non-empty value) is signed in as that user; any other request is
+anonymous. Anonymous visitors can browse, sync and add accounts, but
+additions are limited to `ANON_ADDS_PER_HOUR` across all of them, and only
+signed-in users can delete accounts.
+
+chessmine trusts the header as given, so whatever sits in front of it must
+set it for authenticated requests and strip it from all others. The
+**Sign in** link goes to `/login?next=<page>`, which just redirects back;
+require authentication on that path so visiting it signs the user in.
 
 ## Docker
 

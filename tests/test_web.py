@@ -280,3 +280,88 @@ def test_restart_resumes_first_sync_of_new_accounts(env, tmp_path):
     assert accounts(conn)[("lichess", "AliceChess")]["games"] == 1
     assert len(jobs.queued(conn)) == 1
     assert fresh.resume(conn) == []  # env accounts and synced ones are left alone
+
+
+# --- header auth ------------------------------------------------------------
+
+CAROL_USER = lichess.USER_URL.format(username="carolchess")
+DAVE_USER = lichess.USER_URL.format(username="davechess")
+AUTH = {"X-Auth-User": "admin"}
+
+
+@pytest.fixture
+def authed_env(tmp_path):
+    routes = {
+        ALICE_USER: FakeResponse(body={"id": "alicechess", "username": "AliceChess"}),
+        CAROL_USER: FakeResponse(body={"id": "carolchess", "username": "CarolChess"}),
+        DAVE_USER: FakeResponse(body={"id": "davechess", "username": "DaveChess"}),
+        lichess.USER_URL.format(username="nobody"): FakeResponse(status_code=404),
+        **{lichess.EXPORT_URL.format(username=u): FakeResponse(lines=[])
+           for u in ("AliceChess", "CarolChess", "DaveChess")},
+    }
+    session = FakeSession(routes)
+    cfg = load({"CHESS_DB_PATH": str(tmp_path / "t.db"), "AUTH_HEADER": "X-Auth-User"})
+    runner = SyncRunner(cfg, lambda: session, spawn=lambda fn: fn())
+    client = TestClient(create_app(cfg, session_factory=lambda: session, runner=runner))
+    return client, db.connect(cfg.db_path)
+
+
+def add(client, username, headers=None):
+    return client.post("/accounts", data={"site": "lichess", "username": username},
+                       headers={**HX, **(headers or {})})
+
+
+def test_anonymous_additions_share_an_hourly_limit(authed_env):
+    client, conn = authed_env
+    assert "No open lichess account" in add(client, "nobody").text  # failures don't count
+    assert "Added" in add(client, "AliceChess").text
+    assert "Added" in add(client, "CarolChess").text
+    limited = add(client, "DaveChess")
+    assert "2 accounts an hour" in limited.text and "Try again in 60 min" in limited.text
+    assert ("lichess", "DaveChess") not in accounts(conn)
+    # Without HTMX the refusal is a real 429.
+    assert client.post("/accounts", data={"site": "lichess", "username": "DaveChess"}).status_code == 429
+    # Signed-in users aren't limited.
+    assert "Added" in add(client, "DaveChess", AUTH).text
+
+
+def test_anonymous_slots_free_up_after_an_hour(authed_env):
+    _, conn = authed_env
+    assert db.reserve_anon_addition(conn, 2, now=1000)[0]
+    assert db.reserve_anon_addition(conn, 2, now=2000)[0]
+    assert db.reserve_anon_addition(conn, 2, now=3000) == (None, 1600)
+    assert db.reserve_anon_addition(conn, 2, now=4601)[0]  # first slot expired
+    assert db.reserve_anon_addition(conn, 0, now=5000) == (None, 3600)
+
+
+def test_only_signed_in_users_delete(authed_env):
+    client, conn = authed_env
+    add(client, "AliceChess", AUTH)
+    id = accounts(conn)[("lichess", "AliceChess")]["id"]
+    page = client.get("/accounts").text
+    assert "Delete" not in page and "Sign in" in page
+    assert client.post(f"/accounts/{id}/delete").status_code == 403
+    assert "Sign in to delete" in client.post(f"/accounts/{id}/delete", headers=HX).text
+    assert ("lichess", "AliceChess") in accounts(conn)
+    page = client.get("/accounts", headers=AUTH).text
+    assert "Delete" in page and ">admin<" in page and "Sign in" not in page
+    assert "deleted" in client.post(f"/accounts/{id}/delete", headers={**HX, **AUTH}).text
+    assert ("lichess", "AliceChess") not in accounts(conn)
+
+
+def test_no_auth_header_configured_means_everyone_is_trusted(env):
+    client, conn, _, _, run_spawned = env
+    assert "Sign in" not in client.get("/accounts").text
+    add(client, "AliceChess")
+    run_spawned()
+    id = accounts(conn)[("lichess", "AliceChess")]["id"]
+    assert "deleted" in client.post(f"/accounts/{id}/delete", headers=HX).text
+
+
+def test_login_redirects_back_to_local_paths_only(authed_env):
+    client, _ = authed_env
+    def target(next):
+        return client.get("/login", params={"next": next}, follow_redirects=False).headers["location"]
+    assert target("/accounts") == "/accounts"
+    for evil in ("https://evil.example", "//evil.example", "/\\evil.example"):
+        assert target(evil) == "/"
