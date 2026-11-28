@@ -23,7 +23,7 @@ MIN_MONTH_GAMES = 5  # months with fewer games are too noisy to chart
 TIME_CLASSES = ("bullet", "blitz", "rapid", "classical", "daily")
 PERIODS = (("30", "30 days"), ("90", "90 days"), ("365", "1 year"), ("730", "2 years"), ("", "all time"))
 # Query parameters that make up the filter, kept on every link between pages.
-FILTER_KEYS = ("account", "site", "tc", "color", "days", "rated", "decisive", "inacc", "opening")
+FILTER_KEYS = ("account", "tc", "color", "days", "rated", "decisive", "inacc", "opening")
 
 
 def move_no(ply: int) -> str:
@@ -41,7 +41,6 @@ def parse_filter(request: Request, eval_key: str) -> tuple[insights.Filter, dict
     days = params.get("days", "")
     f = insights.Filter(
         account=int(params["account"]) if params.get("account", "").isdigit() else None,
-        site=params.get("site") if params.get("site") in ("lichess", "chesscom") else None,
         time_class=params.get("tc") if params.get("tc") in TIME_CLASSES else None,
         color=params.get("color") if params.get("color") in ("white", "black") else None,
         days=int(days) if days.isdigit() and int(days) > 0 else None,

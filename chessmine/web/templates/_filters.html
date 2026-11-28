@@ -8,13 +8,6 @@
     </select>
   </label>
   {% endif %}
-  <label>Site
-    <select name="site">
-      <option value="">both</option>
-      <option value="lichess" {% if f.site == "lichess" %}selected{% endif %}>lichess</option>
-      <option value="chesscom" {% if f.site == "chesscom" %}selected{% endif %}>chess.com</option>
-    </select>
-  </label>
   <label>Time control
     <select name="tc">
       <option value="">all</option>
@@ -28,7 +21,7 @@
       <option value="black" {% if f.color == "black" %}selected{% endif %}>black</option>
     </select>
   </label>
-  <label>Period
+  <label>Time period
     <select name="days">
       {% for v, label in periods %}<option value="{{ v }}" {% if (f.days or "")|string == v %}selected{% endif %}>{{ label }}</option>{% endfor %}
     </select>

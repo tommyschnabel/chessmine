@@ -25,7 +25,6 @@ REPERTOIRE_MAX_PLY = 16
 @dataclass(frozen=True)
 class Filter:
     account: int | None = None  # accounts.id
-    site: str | None = None  # lichess | chesscom
     time_class: str | None = None
     color: str | None = None  # white | black
     days: int | None = None  # only games from the last N days
@@ -39,7 +38,7 @@ class Filter:
         """WHERE clause over games g JOIN accounts a."""
         clauses, args = ["1"], []
         for column, value in (
-            ("a.id", self.account), ("a.site", self.site),
+            ("a.id", self.account),
             ("g.time_class", self.time_class), ("g.color", self.color),
             ("g.book_family", self.opening),
         ):

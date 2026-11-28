@@ -97,7 +97,7 @@ before it, not still clearly won after). Games are named from lichess's
 vendored in `chessmine/openings/`), by position, so transpositions get the
 right name.
 
-The pages, all filterable by account, site, time control, colour, period,
+The pages, all filterable by account, time control, colour, time period,
 rated, "only mistakes that mattered" and whether inaccuracies count:
 
 - **Overview** (`/`): accuracy, mistakes per game and score, monthly trends,
