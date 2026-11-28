@@ -12,13 +12,14 @@ two tracked accounts appears twice, once from each side.
 from __future__ import annotations
 
 import os
+import re
 import sqlite3
-from collections.abc import Iterable
+from collections.abc import Callable, Iterable
 
 from .config import Account
 from .sources.common import Game
 
-SCHEMA_VERSION = 9
+SCHEMA_VERSION = 10
 
 SCHEMA = """
 CREATE TABLE IF NOT EXISTS accounts (
@@ -59,7 +60,7 @@ CREATE TABLE IF NOT EXISTS games (
     opening         TEXT,
     pgn             TEXT NOT NULL,
     has_evals       INTEGER NOT NULL DEFAULT 0, -- PGN carries site engine evals
-    site_judgements TEXT,                       -- lichess's judgements, JSON {ply: class}
+    site_judgments TEXT,                       -- lichess's judgments, JSON {ply: class}
     failed_key      TEXT,                       -- eval_key its analysis last failed under
     -- opening from lichess's chess-openings book; see openings.py
     book_eco        TEXT,
@@ -86,7 +87,7 @@ CREATE TABLE IF NOT EXISTS positions (
     PRIMARY KEY (fen_key, eval_key)
 ) WITHOUT ROWID;
 
--- One row per analysed game. A game is re-analysed only when eval_key no
+-- One row per analyzed game. A game is re-analyzed only when eval_key no
 -- longer matches the current settings, and reclassified (no engine run) when
 -- classify_version is stale.
 CREATE TABLE IF NOT EXISTS game_analysis (
@@ -142,7 +143,7 @@ CREATE INDEX IF NOT EXISTS games_played_at ON games (played_at);
 CREATE TABLE IF NOT EXISTS analysis_jobs (
     id               INTEGER PRIMARY KEY,
     status           TEXT NOT NULL DEFAULT 'queued'
-                     CHECK (status IN ('queued', 'running', 'done', 'cancelled', 'failed')),
+                     CHECK (status IN ('queued', 'running', 'done', 'canceled', 'failed')),
     scope            TEXT NOT NULL,     -- "last 2 years", "all games"
     since            INTEGER,           -- only games played at/after (unix s); NULL = all
     account_id       INTEGER,           -- NULL = every account
@@ -164,14 +165,38 @@ CREATE INDEX IF NOT EXISTS analysis_jobs_status ON analysis_jobs (status, id);
 
 # MIGRATIONS[n] upgrades a version n-1 database to version n. A fresh
 # database skips them and gets SCHEMA directly.
-MIGRATIONS: dict[int, list[str]] = {
+def _american_spelling(conn: sqlite3.Connection) -> None:
+    """v10: site_judgements -> site_judgments, job status cancelled -> canceled."""
+    def columns(table: str) -> set[str]:
+        return {r[1] for r in conn.execute(f"PRAGMA table_info({table})")}
+
+    if "site_judgements" in columns("games"):
+        conn.execute("ALTER TABLE games RENAME COLUMN site_judgements TO site_judgments")
+    old = columns("analysis_jobs")
+    if not old:
+        return  # older than v5; SCHEMA creates the table whole
+    # The status CHECK can only change by rebuilding the table.
+    create = re.search(r"CREATE TABLE IF NOT EXISTS analysis_jobs \(.*?\n\);", SCHEMA, re.S)
+    conn.execute("ALTER TABLE analysis_jobs RENAME TO analysis_jobs_v9")
+    conn.execute(create.group(0))
+    keep = [c for c in columns("analysis_jobs") if c in old]
+    cols = ", ".join(keep)
+    picked = ", ".join(
+        "CASE status WHEN 'cancelled' THEN 'canceled' ELSE status END" if c == "status" else c
+        for c in keep
+    )
+    conn.execute(f"INSERT INTO analysis_jobs ({cols}) SELECT {picked} FROM analysis_jobs_v9")
+    conn.execute("DROP TABLE analysis_jobs_v9")  # takes the old index; SCHEMA recreates it
+
+
+MIGRATIONS: dict[int, list[str | Callable[[sqlite3.Connection], None]]] = {
     2: [
         "ALTER TABLE accounts ADD COLUMN source TEXT NOT NULL DEFAULT 'env' "
         "CHECK (source IN ('env', 'web'))",
         "ALTER TABLE sync_state ADD COLUMN last_error TEXT",
     ],
     3: [],  # new tables only; SCHEMA creates them
-    4: ["ALTER TABLE games ADD COLUMN site_judgements TEXT"],
+    4: ["ALTER TABLE games ADD COLUMN site_judgments TEXT"],
     5: [],  # analysis_jobs; SCHEMA creates it
     6: [
         "ALTER TABLE moves ADD COLUMN phase TEXT",
@@ -197,6 +222,7 @@ MIGRATIONS: dict[int, list[str]] = {
         "ALTER TABLE accounts DROP COLUMN player",
         "ALTER TABLE analysis_jobs DROP COLUMN player",
     ],
+    10: [_american_spelling],
 }
 
 
@@ -228,6 +254,9 @@ def migrate(conn: sqlite3.Connection) -> None:
         with conn:
             for target in range(version + 1, SCHEMA_VERSION + 1):
                 for stmt in MIGRATIONS[target]:
+                    if callable(stmt):
+                        stmt(conn)
+                        continue
                     table = stmt.split()[2] if stmt.startswith("ALTER TABLE") else None
                     if table and not conn.execute(
                         "SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = ?",
@@ -326,8 +355,8 @@ def insert_game(conn: sqlite3.Connection, account_id: int, game: Game) -> bool:
     if existing is not None:
         if game.has_evals and not existing["has_evals"]:
             conn.execute(
-                "UPDATE games SET pgn = ?, has_evals = 1, site_judgements = ? WHERE id = ?",
-                (game.pgn, game.site_judgements, existing["id"]),
+                "UPDATE games SET pgn = ?, has_evals = 1, site_judgments = ? WHERE id = ?",
+                (game.pgn, game.site_judgments, existing["id"]),
             )
         return False
     # ON CONFLICT: a web-triggered sync and the worker's ingest can race.
@@ -336,7 +365,7 @@ def insert_game(conn: sqlite3.Connection, account_id: int, game: Game) -> bool:
         INSERT INTO games (
             account_id, site_game_id, url, played_at, color, result, time_class,
             time_control, rated, player_rating, opponent, opponent_rating, eco,
-            opening, pgn, has_evals, site_judgements
+            opening, pgn, has_evals, site_judgments
         ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
         ON CONFLICT (account_id, site_game_id) DO NOTHING
         """,
@@ -357,7 +386,7 @@ def insert_game(conn: sqlite3.Connection, account_id: int, game: Game) -> bool:
             game.opening,
             game.pgn,
             int(game.has_evals),
-            game.site_judgements,
+            game.site_judgments,
         ),
     )
     return cur.rowcount == 1

@@ -198,10 +198,10 @@ def test_chesscom_lookup_missing_or_closed():
     assert chesscom.lookup_user(FakeSession({url: FakeResponse(body=body)}), "gone") is None
 
 
-# --- lichess judgements ------------------------------------------------------
+# --- lichess judgments ------------------------------------------------------
 
 
-def test_site_judgements_index_by_ply():
+def test_site_judgments_index_by_ply():
     raw = lichess_game(analysis=False)
     raw["analysis"] = [
         {"eval": 20},
@@ -210,8 +210,8 @@ def test_site_judgements_index_by_ply():
         {"mate": 2},
     ]
     g = lichess.parse_game(raw, "carol")
-    assert json.loads(g.site_judgements) == {"1": "inaccuracy", "2": "blunder"}
-    assert lichess.parse_game(lichess_game(), "carol").site_judgements is None
+    assert json.loads(g.site_judgments) == {"1": "inaccuracy", "2": "blunder"}
+    assert lichess.parse_game(lichess_game(), "carol").site_judgments is None
 
 
 def test_fetch_games_by_ids_batches_posts():

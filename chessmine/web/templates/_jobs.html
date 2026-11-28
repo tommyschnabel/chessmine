@@ -2,7 +2,7 @@
   {% if error %}<p class="flash bad" role="alert">{{ error }}</p>{% endif %}
   {% if notice %}<p class="flash good" role="status">{{ notice }}</p>{% endif %}
 
-  <p class="muted">{{ games_analysed }} of {{ games_total }} games analysed.</p>
+  <p class="muted">{{ games_analyzed }} of {{ games_total }} games analyzed.</p>
 
   <h2>Running</h2>
   {% if current %}
@@ -23,7 +23,7 @@
         {% endif %}
       </div>
       {% if total is none %}
-        <p class="muted"><span class="spinner" aria-hidden="true"></span> Finding games to analyse…</p>
+        <p class="muted"><span class="spinner" aria-hidden="true"></span> Finding games to analyze…</p>
       {% else %}
         <progress max="{{ [total, 1] | max }}" value="{{ finished }}"></progress>
         <p class="small">
@@ -65,7 +65,7 @@
   {% if recent %}
   <h2>Recent</h2>
   <div class="scroll-x"><table>
-    <thead><tr><th class="opt">#</th><th>Games</th><th>Account</th><th>Status</th><th class="num">Analysed</th><th class="opt">Took</th><th>Finished</th></tr></thead>
+    <thead><tr><th class="opt">#</th><th>Games</th><th>Account</th><th>Status</th><th class="num">Analyzed</th><th class="opt">Took</th><th>Finished</th></tr></thead>
     <tbody>
     {% for j in recent %}
       <tr>

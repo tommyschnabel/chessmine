@@ -17,7 +17,7 @@ def main(argv: list[str] | None = None) -> int:
     p_ingest = sub.add_parser("ingest", help="fetch new games for tracked accounts")
     p_ingest.add_argument("--account", help="only this account, as site:username")
 
-    p_an = sub.add_parser("analyze", help="run Stockfish over games not yet analysed")
+    p_an = sub.add_parser("analyze", help="run Stockfish over games not yet analyzed")
     p_an.add_argument("--account", help="only this account's games, as site:username")
     p_an.add_argument("--limit", type=int, help="at most this many games (newest first)")
     p_an.add_argument("--years", type=int, help="only games from the last N years")
@@ -33,7 +33,7 @@ def main(argv: list[str] | None = None) -> int:
     p_serve.add_argument("--port", type=int, default=8000)
     p_serve.add_argument("--interval", type=int, default=3600, help="seconds between ingests")
 
-    sub.add_parser("validate", help="compare our judgements with lichess's own analysis")
+    sub.add_parser("validate", help="compare our judgments with lichess's own analysis")
 
     sub.add_parser("accounts", help="list tracked accounts and game counts")
 
@@ -155,7 +155,7 @@ def run_analyze(cfg: config.Config, conn, args) -> int:
         print(exc, file=sys.stderr)
         return 1
     log.info(
-        "analysed %d games (%d failed), reclassified %d, %d positions searched, %.0fs",
+        "analyzed %d games (%d failed), reclassified %d, %d positions searched, %.0fs",
         report.analyzed, report.failed, report.reclassified,
         report.positions_searched, report.seconds,
     )
@@ -165,9 +165,9 @@ def run_analyze(cfg: config.Config, conn, args) -> int:
 def run_report(cfg: config.Config, conn, args) -> int:
     from . import insights, openings
 
-    labelled = openings.label_games(conn)
-    if labelled:
-        print(f"named the opening of {labelled} games")
+    labeled = openings.label_games(conn)
+    if labeled:
+        print(f"named the opening of {labeled} games")
     analysis.reclassify(conn, analysis.analysis_key(cfg.analysis_depth))
     f = insights.Filter(
         account=None if args.account is None else account_arg(conn, args.account),
@@ -178,9 +178,9 @@ def run_report(cfg: config.Config, conn, args) -> int:
     )
     s = insights.summary(conn, f)
     if not s["games"]:
-        print("no analysed games match")
+        print("no analyzed games match")
         return 1
-    print(f"{s['games']} analysed games: accuracy {s['accuracy']:.1f}%, score {100 * s['score']:.0f}%, "
+    print(f"{s['games']} analyzed games: accuracy {s['accuracy']:.1f}%, score {100 * s['score']:.0f}%, "
           f"{s['bad_per_game']:.2f} mistakes/game ({s['blunders']:.2f} blunders)\n")
 
     print("REPEATED MISTAKES (same position, same move)")
@@ -211,16 +211,16 @@ def run_report(cfg: config.Config, conn, args) -> int:
 
 
 def run_validate(cfg: config.Config, conn) -> int:
-    fetched = ingest.backfill_lichess_judgements(conn, new_session(), cfg)
+    fetched = ingest.backfill_lichess_judgments(conn, new_session(), cfg)
     if fetched:
-        print(f"fetched lichess judgements for {fetched} games")
+        print(f"fetched lichess judgments for {fetched} games")
     v = analysis.validate(conn, analysis.analysis_key(cfg.analysis_depth))
     if not v.games:
-        print("no analysed games that lichess also analysed")
+        print("no analyzed games that lichess also analyzed")
         return 1
-    print(f"{v.games} games lichess analysed\n")
-    print_confusion("RULES: our classifier on lichess's evals vs lichess's judgements", v.rules)
-    print_confusion("ENGINE: our full analysis vs lichess's judgements", v.engine)
+    print(f"{v.games} games lichess analyzed\n")
+    print_confusion("RULES: our classifier on lichess's evals vs lichess's judgments", v.rules)
+    print_confusion("ENGINE: our full analysis vs lichess's judgments", v.engine)
     return 0
 
 

@@ -1,4 +1,4 @@
-"""Read-only queries over analysed games: what goes wrong, where, and how often.
+"""Read-only queries over analyzed games: what goes wrong, where, and how often.
 
 Every query takes a Filter, so the CLI report and each web page slice the
 data the same way. Win% loss is always from the player's side, in points
@@ -53,7 +53,7 @@ class Filter:
         return " AND ".join(clauses), args
 
     def analysed_where(self) -> tuple[str, list]:
-        """games_where plus: analysed under the current settings (needs ga)."""
+        """games_where plus: analyzed under the current settings (needs ga)."""
         where, args = self.games_where()
         return f"{where} AND ga.eval_key = ?", [*args, self.eval_key]
 
@@ -65,7 +65,7 @@ class Filter:
         return clause, list(self.classes)
 
 
-ANALYSED = """
+ANALYZED = """
     FROM games g
     JOIN accounts a ON a.id = g.account_id
     JOIN game_analysis ga ON ga.game_id = g.id
@@ -91,7 +91,7 @@ def summary(conn: sqlite3.Connection, f: Filter) -> dict:
                AVG(ga.inaccuracies) AS inaccuracies,
                AVG(CASE g.result WHEN 'win' THEN 1.0 WHEN 'draw' THEN 0.5 ELSE 0 END) AS score,
                AVG((SELECT COUNT(*) FROM moves m WHERE m.game_id = g.id AND {bad})) AS bad_per_game
-        {ANALYSED} WHERE {where}
+        {ANALYZED} WHERE {where}
         """,
         [*bad_args, *args],
     ).fetchone()
@@ -111,7 +111,7 @@ def trend(conn: sqlite3.Connection, f: Filter) -> list[dict]:
                AVG(ga.blunders) AS blunders,
                AVG((SELECT COUNT(*) FROM moves m WHERE m.game_id = g.id AND {bad})) AS bad_per_game,
                AVG(CASE g.result WHEN 'win' THEN 1.0 WHEN 'draw' THEN 0.5 ELSE 0 END) AS score
-        {ANALYSED} WHERE {where}
+        {ANALYZED} WHERE {where}
         GROUP BY month ORDER BY month
         """,
         [*bad_args, *args],
@@ -136,7 +136,7 @@ def repeats(
     rows = _rows(
         conn,
         f"""
-        WITH scope AS (SELECT g.id {ANALYSED} WHERE {where}),
+        WITH scope AS (SELECT g.id {ANALYZED} WHERE {where}),
         bad AS (
             SELECT m.fen_key, m.move_uci,
                    MAX(m.move_san) AS move_san,
@@ -181,7 +181,7 @@ def trouble_spots(
     return _rows(
         conn,
         f"""
-        WITH scope AS (SELECT g.id {ANALYSED} WHERE {where})
+        WITH scope AS (SELECT g.id {ANALYZED} WHERE {where})
         SELECT m.fen_key,
                COUNT(DISTINCT m.game_id) AS games,
                COUNT(DISTINCT m.move_uci) AS distinct_moves,
@@ -212,7 +212,7 @@ def position(conn: sqlite3.Connection, f: Filter, fen_key: str) -> dict:
         SELECT m.move_uci, m.move_san, COUNT(*) AS games,
                AVG(m.win_before - m.win_after) AS avg_loss,
                AVG(m.win_after) AS win_after,
-               -- The worst judgement it got (it can vary a little by game).
+               -- The worst judgment it got (it can vary a little by game).
                CASE MAX(CASE m.class WHEN 'blunder' THEN 3 WHEN 'mistake' THEN 2
                                      WHEN 'inaccuracy' THEN 1 ELSE 0 END)
                  WHEN 3 THEN 'blunder' WHEN 2 THEN 'mistake' WHEN 1 THEN 'inaccuracy'
@@ -253,7 +253,7 @@ def openings(
     """Per opening (family or full name) and color: results and mistake rate.
 
     Score covers every game in the opening; accuracy and mistakes only the
-    analysed ones. exit_win is your average win% after your last move of the
+    analyzed ones. exit_win is your average win% after your last move of the
     opening phase: below 50, you tend to come out of the opening worse.
     """
     column = {"family": "g.book_family", "name": "g.book_name"}[by]
@@ -266,7 +266,7 @@ def openings(
                MIN(g.book_eco) AS eco,
                COUNT(*) AS games,
                AVG(CASE g.result WHEN 'win' THEN 1.0 WHEN 'draw' THEN 0.5 ELSE 0 END) AS score,
-               COUNT(ga.game_id) AS analysed,
+               COUNT(ga.game_id) AS analyzed,
                AVG(ga.accuracy) AS accuracy,
                AVG(CASE WHEN ga.game_id IS NULL THEN NULL ELSE
                    (SELECT COUNT(*) FROM moves m WHERE m.game_id = g.id AND {bad}) END)

@@ -4,11 +4,11 @@
 <h1>Overview</h1>
 {% include "_filters.html" %}
 {% if not s.games %}
-  <p class="muted">No analysed games match. Add accounts on <a href="/accounts">Accounts</a>, and check
+  <p class="muted">No analyzed games match. Add accounts on <a href="/accounts">Accounts</a>, and check
     <a href="/analysis">Analysis</a> for progress.</p>
 {% else %}
 <div class="tiles">
-  <div class="tile"><div class="big">{{ s.games }}</div><div class="muted">games analysed</div></div>
+  <div class="tile"><div class="big">{{ s.games }}</div><div class="muted">games analyzed</div></div>
   <div class="tile"><div class="big">{{ "%.1f"|format(s.accuracy) }}%</div><div class="muted">accuracy</div></div>
   <div class="tile"><div class="big">{{ "%.2f"|format(s.bad_per_game) }}</div><div class="muted">mistakes per game</div></div>
   <div class="tile"><div class="big">{{ "%.2f"|format(s.blunders) }}</div><div class="muted">blunders per game</div></div>

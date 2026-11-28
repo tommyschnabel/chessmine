@@ -16,7 +16,7 @@ All configuration is environment variables; see [.env.example](.env.example).
 | `LICHESS_TOKEN` | Optional fallback token for lichess accounts without their own. |
 | `CHESS_DB_PATH` | SQLite path, default `data/chess.db`. |
 | `STOCKFISH_PATH` | Stockfish binary, default `stockfish` on PATH (the image bundles Stockfish 19). |
-| `ANALYSIS_DEPTH` | Search depth, default 16. Changing it re-analyses every game. |
+| `ANALYSIS_DEPTH` | Search depth, default 16. Changing it re-analyzes every game. |
 | `ANALYSIS_WORKERS` | Parallel engine processes, default half the CPUs. |
 | `ANALYSIS_HASH_MB` | Hash per engine process, default 64. |
 | `ANALYSIS_SINCE_YEARS` | Hourly scheduled analysis only covers the last N years. Default 0 = all games. |
@@ -33,12 +33,12 @@ set -a; . ./.env; set +a
 
 python -m chessmine ingest              # all accounts, incremental
 python -m chessmine ingest --account lichess:AliceChess  # one account
-python -m chessmine analyze             # Stockfish over games not yet analysed
+python -m chessmine analyze             # Stockfish over games not yet analyzed
 python -m chessmine analyze --limit 50  # newest 50 pending games only
 python -m chessmine analyze --years 2   # only games from the last 2 years
 python -m chessmine report              # repeats, openings, where mistakes happen
 python -m chessmine report --time-class blitz --days 365 --decisive
-python -m chessmine validate            # our judgements vs lichess's
+python -m chessmine validate            # our judgments vs lichess's
 python -m chessmine serve               # web UI on :8000 plus the worker
 python -m chessmine worker              # the worker alone, no web UI
 python -m chessmine accounts            # list accounts + game counts
@@ -52,9 +52,9 @@ committed as it goes, so an interrupted sync resumes where it stopped.
 
 ## Analysis
 
-Each game is analysed once. `analyze` skips every game already analysed
+Each game is analyzed once. `analyze` skips every game already analyzed
 under the current settings, so it is cheap to run after every sync. A game is
-only re-analysed when the analysis logic changes:
+only re-analyzed when the analysis logic changes:
 
 - `EVAL_LOGIC_VERSION` in `chessmine/analysis.py`, or `ANALYSIS_DEPTH`,
   changes engine output. Bumping either re-runs the engine on every game.
@@ -71,7 +71,7 @@ account added from the web gets its own job (same window) as soon as its
 first sync finishes, and the Analysis page can queue any window for
 every account or just one. Jobs
 live in the `analysis_jobs` table and run one at a time, oldest first, each
-working backwards from today. Cancelling a running job stops it within a
+working backwards from today. Canceling a running job stops it within a
 couple of seconds: games not yet started are dropped, games on the engines
 are finished and saved. A job interrupted by a restart is requeued and
 carries on as soon as the container is back (the hourly sync runs on its
@@ -79,17 +79,17 @@ own thread, so it never holds up the queue), and finished games are never
 redone. An account added just before a restart has its first sync and
 analysis picked up again at startup.
 
-Judgements follow lichess. Win% is `50 + 50 * (2 / (1 + exp(-0.00368208 *
+Judgments follow lichess. Win% is `50 + 50 * (2 / (1 + exp(-0.00368208 *
 cp)) - 1)`, with cp clamped to ±1000, and a move is judged on the win% it
 gives away: 5 points or more is an inaccuracy, 10 a mistake, 15 a blunder,
 plus lichess's rules for walking into or letting slip a forced mate.
 `python -m chessmine validate` compares the results with lichess's own
-judgements on games it analysed: on a sample of 200 games the rules agreed
+judgments on games it analyzed: on a sample of 200 games the rules agreed
 99.3% on lichess's evals, and depth-16 Stockfish 19 agreed 88.1%.
 
 ## Results
 
-Each analysed move also records its phase, the piece moved, whether you
+Each analyzed move also records its phase, the piece moved, whether you
 were under 10% of your clock, and whether it was *decisive*: a mistake or
 blunder made while the game was still in the balance (not already lost
 before it, not still clearly won after). Games are named from lichess's
@@ -97,7 +97,7 @@ before it, not still clearly won after). Games are named from lichess's
 vendored in `chessmine/openings/`), by position, so transpositions get the
 right name.
 
-The pages, all filterable by account, time control, colour, time period,
+The pages, all filterable by account, time control, color, time period,
 rated, "only mistakes that mattered" and whether inaccuracies count:
 
 - **Overview** (`/`): accuracy, mistakes per game and score, monthly trends,
@@ -110,12 +110,12 @@ rated, "only mistakes that mattered" and whether inaccuracies count:
   dislikes).
 - **Position**: the board with your move (red) and the engine's (green),
   everything you've played there and how it scored, and every game.
-- **Openings**: per opening family and colour: games, score, accuracy,
+- **Openings**: per opening family and color: games, score, accuracy,
   mistakes per game and *out of book* (your average winning chances after
   your last opening move). Each opens to its variations and the repeats and
   trouble spots inside it.
 - **Patterns**: mistakes per 100 moves by phase, piece, clock, time control
-  and colour, plus monthly trends.
+  and color, plus monthly trends.
 - **Game**: the game move by move, with the eval graph and your mistakes
   marked; each links to the position across your other games.
 
@@ -157,7 +157,7 @@ Copyright (C) 2026 Tommy Schnabel-Jones. Licensed under the
 [GNU Affero General Public License v3.0 or later](LICENSE).
 
 AGPL was chosen to stay compatible with the lichess code this project builds
-on: the win-percentage and judgement formulas are ported from
+on: the win-percentage and judgment formulas are ported from
 [lila](https://github.com/lichess-org/lila) (AGPL-3.0), and theme tagging is
 planned around
 [lichess-puzzler](https://github.com/lichess-org/lichess-puzzler)'s tagger
@@ -165,7 +165,7 @@ planned around
 [python-chess](https://github.com/niklasf/python-chess) (GPL-3.0+) and
 Stockfish (GPL-3.0), which the Docker image bundles.
 
-Bundled third-party files keep their own licences: the opening book in
+Bundled third-party files keep their own licenses: the opening book in
 `chessmine/openings/` is from
 [lichess-org/chess-openings](https://github.com/lichess-org/chess-openings)
 (CC0), and `htmx` is BSD-2-Clause.

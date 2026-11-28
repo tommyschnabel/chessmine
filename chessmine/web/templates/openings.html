@@ -4,11 +4,11 @@
 <h1>Openings</h1>
 {% include "_filters.html" %}
 <p class="muted small">Named from the lichess opening book by position. Score covers every game; accuracy, mistakes and
-  opening loss only analysed ones. Opening loss: average win% you give away during the opening phase, per game.</p>
+  opening loss only analyzed ones. Opening loss: average win% you give away during the opening phase, per game.</p>
 {% macro th(key, label, cls="num") %}<th class="{{ cls }}"><a href="{{ url('/openings', sort=key) }}" {% if sort == key %}class="on"{% endif %}>{{ label }}</a></th>{% endmacro %}
 {% if rows %}
 <div class="scroll-x"><table class="list">
-  <thead><tr><th>Opening</th><th class="opt">As</th>{{ th("games", "Games") }}{{ th("score", "Score") }}<th class="num opt">Analysed</th>{{ th("accuracy", "Accuracy", "num opt") }}{{ th("mistakes", "Mistakes / game") }}{{ th("exit", "Out of book") }}</tr></thead>
+  <thead><tr><th>Opening</th><th class="opt">As</th>{{ th("games", "Games") }}{{ th("score", "Score") }}<th class="num opt">Analyzed</th>{{ th("accuracy", "Accuracy", "num opt") }}{{ th("mistakes", "Mistakes / game") }}{{ th("exit", "Out of book") }}</tr></thead>
   <tbody>
   {% for r in rows %}
     <tr class="clickable" onclick="location='{{ url('/openings/line', family=r.line, color=r.color) }}'">
@@ -16,7 +16,7 @@
       <td class="opt">{{ r.color }}</td>
       <td class="num">{{ r.games }}</td>
       <td class="num">{{ (100 * r.score)|pct }}</td>
-      <td class="num opt">{{ r.analysed }}</td>
+      <td class="num opt">{{ r.analyzed }}</td>
       <td class="num opt">{{ "%.1f"|format(r.accuracy) if r.accuracy else "–" }}</td>
       <td class="num">{{ "%.2f"|format(r.bad_per_game) if r.bad_per_game is not none else "–" }}</td>
       <td class="num {{ 'bad' if r.exit_win is not none and r.exit_win < 45 else '' }}">{{ r.exit_win|pct }}</td>

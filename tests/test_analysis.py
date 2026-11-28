@@ -86,7 +86,7 @@ def run(conn, calls, depth=16, **kw):
                             evaluator_factory=lambda: MaterialEvaluator(calls), **kw)
 
 
-# --- judgement maths ---------------------------------------------------------
+# --- judgment maths ---------------------------------------------------------
 
 
 def test_win_pct_matches_lichess_curve():
@@ -142,7 +142,7 @@ def test_fen_key_ignores_move_counters():
     assert fen_key(a) == fen_key(chess.Board())
 
 
-# --- analysing games ---------------------------------------------------------
+# --- analyzing games ---------------------------------------------------------
 
 
 def test_analyze_game_judges_only_tracked_side(conn):
@@ -175,7 +175,7 @@ def test_never_reanalyses_unchanged_games(conn):
     second = run(conn, calls)
     assert (second.analyzed, second.reclassified, calls) == (0, 0, [])
 
-    add(conn, make_game("g2", SHARED_OPENING))  # only the new game is analysed
+    add(conn, make_game("g2", SHARED_OPENING))  # only the new game is analyzed
     third = run(conn, calls)
     assert third.analyzed == 1
 
@@ -203,7 +203,7 @@ def test_depth_change_reanalyses_and_prunes_old_cache(conn):
     assert conn.execute("SELECT COUNT(*) FROM moves").fetchone()[0] == 3  # replaced, not doubled
 
 
-def test_eval_logic_bump_reanalyses(conn, monkeypatch):
+def test_eval_logic_bump_reanalyzes(conn, monkeypatch):
     add(conn, make_game("g1", HANG_QUEEN))
     run(conn, [])
     monkeypatch.setattr(analysis, "EVAL_LOGIC_VERSION", analysis.EVAL_LOGIC_VERSION + 1)
@@ -215,7 +215,7 @@ def test_classify_bump_reclassifies_without_engine(conn, monkeypatch):
     add(conn, make_game("g1", HANG_QUEEN))
     run(conn, [])
     monkeypatch.setattr(analysis, "CLASSIFY_VERSION", analysis.CLASSIFY_VERSION + 1)
-    monkeypatch.setattr(analysis, "JUDGEMENTS", ((1.9, "blunder"),))  # stricter rules
+    monkeypatch.setattr(analysis, "JUDGMENTS", ((1.9, "blunder"),))  # stricter rules
     calls = []
     report = run(conn, calls)
     assert (report.analyzed, report.reclassified, calls) == (0, 1, [])
@@ -227,9 +227,9 @@ def test_classify_bump_reclassifies_without_engine(conn, monkeypatch):
 def test_newest_first_and_limit(conn):
     add(conn, make_game("g1", HANG_QUEEN), make_game("g2", SHARED_OPENING))
     run(conn, [], limit=1)
-    analysed = [r[0] for r in conn.execute(
+    analyzed = [r[0] for r in conn.execute(
         "SELECT g.site_game_id FROM game_analysis ga JOIN games g ON g.id = ga.game_id")]
-    assert analysed == ["g2"]
+    assert analyzed == ["g2"]
 
 
 def test_failed_game_is_retried_next_run(conn):
@@ -289,7 +289,7 @@ def test_validate_rules_and_engine(conn):
 """
     g = make_game("g1", pgn)
     db.insert_game(conn, ACCT, Game(**{**g.__dict__, "has_evals": True,
-                                        "site_judgements": '{"4": "blunder"}'}))
+                                        "site_judgments": '{"4": "blunder"}'}))
     conn.commit()
     run(conn, [])
     v = analysis.validate(conn, analysis.analysis_key(16))

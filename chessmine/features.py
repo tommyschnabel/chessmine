@@ -1,6 +1,6 @@
 """Per-move context derived from stored data, no engine needed.
 
-Filled in by analysis (and by reclassify for already-analysed games), so the
+Filled in by analysis (and by reclassify for already-analyzed games), so the
 insight queries can slice mistakes by phase, piece and clock.
 """
 

@@ -89,7 +89,7 @@ def add_pages(
         repeats = [r for r in insights.repeats(conn, f, limit=50) if r["kind"] == "blunder"][:6]
         costly = sorted(
             (r for r in insights.openings(conn, f, min_games=10) if r["exit_win"] is not None
-             and r["analysed"] >= 5),
+             and r["analyzed"] >= 5),
             key=lambda r: r["exit_win"],
         )[:5]
         phases = insights.breakdown(conn, f, "phase")
@@ -194,7 +194,7 @@ def add_pages(
         sections = []
         for dim, title in (
             ("phase", "By phase"), ("piece", "By piece moved"), ("time_trouble", "By clock"),
-            ("time_class", "By time control"), ("color", "By colour"),
+            ("time_class", "By time control"), ("color", "By color"),
         ):
             rows = insights.breakdown(conn, f, dim)
             if dim in order:

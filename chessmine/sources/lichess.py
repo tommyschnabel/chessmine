@@ -89,8 +89,8 @@ def fetch_games_by_ids(
                     yield json.loads(line)
 
 
-def site_judgements(raw: dict) -> str | None:
-    """lichess's judgement per ply from the export's analysis array, as JSON.
+def site_judgments(raw: dict) -> str | None:
+    """lichess's judgment per ply from the export's analysis array, as JSON.
 
     analysis[i] describes the move at ply i (half-moves played before it).
     """
@@ -177,5 +177,5 @@ def parse_game(raw: dict, username: str) -> Game | None:
         opening=opening.get("name"),
         pgn=raw["pgn"],
         has_evals="analysis" in raw,
-        site_judgements=site_judgements(raw),
+        site_judgments=site_judgments(raw),
     )

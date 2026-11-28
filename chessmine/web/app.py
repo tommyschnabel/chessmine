@@ -217,7 +217,7 @@ def create_app(
             "recent": jobs.recent(conn),
             "windows": windows,
             "games_total": totals[0],
-            "games_analysed": totals[1],
+            "games_analyzed": totals[1],
             "error": None,
             "notice": None,
         } | extra
@@ -275,8 +275,8 @@ def create_app(
         if state is None:
             return render_jobs(request, conn, error="No such job.")
         notice = {
-            "cancelled": "Removed from the queue.",
-            "cancelling": "Stopping: games already on the engines will finish and be saved.",
+            "canceled": "Removed from the queue.",
+            "canceling": "Stopping: games already on the engines will finish and be saved.",
         }.get(state, f"That job is already {state}.")
         return render_jobs(request, conn, notice=notice)
 

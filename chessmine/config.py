@@ -17,10 +17,10 @@ CHESS_DB_PATH    SQLite database path (default ``data/chess.db``).
 
 STOCKFISH_PATH   Stockfish binary (default ``stockfish`` on PATH).
 ANALYSIS_DEPTH   Search depth per position (default 16). Changing it
-                 re-analyses every game, since results would differ.
+                 re-analyzes every game, since results would differ.
 ANALYSIS_WORKERS Engine processes run in parallel (default: half the CPUs).
 ANALYSIS_HASH_MB Hash table per engine process in MB (default 64).
-ANALYSIS_SINCE_YEARS  The worker's scheduled runs only analyse games from
+ANALYSIS_SINCE_YEARS  The worker's scheduled runs only analyze games from
                  the last N years (default 0 = all games). Runs started from
                  the web UI pick their own window.
 """

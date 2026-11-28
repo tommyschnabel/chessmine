@@ -73,13 +73,13 @@ def cancel(conn: sqlite3.Connection, job_id: int) -> str | None:
             return None
         if row[0] == "queued":
             conn.execute(
-                "UPDATE analysis_jobs SET status = 'cancelled', finished_at = ? WHERE id = ?",
+                "UPDATE analysis_jobs SET status = 'canceled', finished_at = ? WHERE id = ?",
                 (int(time.time()), job_id),
             )
-            return "cancelled"
+            return "canceled"
         if row[0] == "running":
             conn.execute("UPDATE analysis_jobs SET cancel_requested = 1 WHERE id = ?", (job_id,))
-            return "cancelling"
+            return "canceling"
         return row[0]
 
 
@@ -138,8 +138,8 @@ def finish(
         record_progress(conn, job_id, report)
     if error:
         status = "failed"
-    elif report is not None and report.cancelled:
-        status = "cancelled"
+    elif report is not None and report.canceled:
+        status = "canceled"
     else:
         status = "done"
     with conn:
@@ -157,7 +157,7 @@ def recover(conn: sqlite3.Connection) -> int:
     with conn:
         conn.execute(
             """
-            UPDATE analysis_jobs SET status = 'cancelled', finished_at = ?
+            UPDATE analysis_jobs SET status = 'canceled', finished_at = ?
             WHERE status = 'running' AND cancel_requested = 1
             """,
             (now,),

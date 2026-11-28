@@ -34,8 +34,8 @@ class Game:
     opening: str | None
     pgn: str
     has_evals: bool = False
-    # lichess's own move judgements, JSON {"<ply>": "blunder"|"mistake"|"inaccuracy"}
-    site_judgements: str | None = None
+    # lichess's own move judgments, JSON {"<ply>": "blunder"|"mistake"|"inaccuracy"}
+    site_judgments: str | None = None
 
 
 def new_session() -> requests.Session:

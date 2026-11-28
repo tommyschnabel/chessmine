@@ -1,6 +1,6 @@
 """Small server-rendered SVG charts and boards. No JS.
 
-Every chart is one series in the accent colour, so it needs no legend: the
+Every chart is one series in the accent color, so it needs no legend: the
 heading names it. Hover tooltips are SVG <title>s on hit areas larger than
 the marks. Pages show the same numbers in a table next to each chart.
 """
@@ -130,7 +130,7 @@ def eval_chart(
 ) -> Markup:
     """The player's win% through a game: (ply, win%, class, label).
 
-    Mistakes get a larger marker in the 'bad' status colour, each a link to
+    Mistakes get a larger marker in the 'bad' status color, each a link to
     that position. 50% is drawn as the reference line.
     """
     if len(points) < 2:

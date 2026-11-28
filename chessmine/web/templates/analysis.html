@@ -6,13 +6,13 @@
 
 <h2>Queue an analysis</h2>
 <p class="muted small">Jobs run one at a time, oldest first. Each one works backwards from today's
-  games, and skips any game already analysed with the current settings.</p>
+  games, and skips any game already analyzed with the current settings.</p>
 <form class="add" method="post" action="/analysis/jobs" hx-post="/analysis/jobs" hx-target="#jobs"
       hx-swap="outerHTML" hx-disabled-elt="find button">
   <label>Games
     <select name="window">
       {% for key, scope, pending in windows %}
-      <option value="{{ key }}" {% if key == "2y" %}selected{% endif %}>{{ scope }} ({{ pending }} to analyse)</option>
+      <option value="{{ key }}" {% if key == "2y" %}selected{% endif %}>{{ scope }} ({{ pending }} to analyze)</option>
       {% endfor %}
     </select>
   </label>

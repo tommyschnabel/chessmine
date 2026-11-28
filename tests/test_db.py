@@ -57,8 +57,39 @@ def test_migrates_v1_database(tmp_path):
     for table in ("positions", "game_analysis", "moves"):
         assert conn.execute("SELECT 1 FROM sqlite_master WHERE name = ?", (table,)).fetchone()
     cols = {r[1] for r in conn.execute("PRAGMA table_info(games)")}
-    assert "site_judgements" in cols
+    assert "site_judgments" in cols
     assert "player" not in {r[1] for r in conn.execute("PRAGMA table_info(accounts)")}
+
+
+def test_v10_moves_to_american_spelling(tmp_path):
+    path = str(tmp_path / "v9.db")
+    v9 = (db.SCHEMA.replace("site_judgments", "site_judgements")
+          .replace("'canceled'", "'cancelled'"))
+    old = sqlite3.connect(path)
+    old.executescript(v9)
+    old.execute("INSERT INTO accounts (site, username) VALUES ('lichess', 'a')")
+    old.execute(
+        "INSERT INTO games (account_id, site_game_id, url, played_at, color, result,"
+        " time_class, rated, pgn, site_judgements)"
+        " VALUES (1, 'g1', 'u', 0, 'white', 'win', 'blitz', 1, '', '{\"3\": \"blunder\"}')"
+    )
+    old.execute("INSERT INTO analysis_jobs (status, scope, source) VALUES ('cancelled', 'all games', 'web')")
+    old.execute("INSERT INTO analysis_jobs (status, scope, source) VALUES ('done', 'all games', 'cli')")
+    old.execute("PRAGMA user_version = 9")
+    old.commit()
+    old.close()
+
+    conn = db.connect(path)
+    assert conn.execute("SELECT site_judgments FROM games").fetchone()[0] == '{"3": "blunder"}'
+    assert [r[0] for r in conn.execute("SELECT status FROM analysis_jobs ORDER BY id")] == [
+        "canceled", "done",
+    ]
+    conn.execute("INSERT INTO analysis_jobs (status, scope, source) VALUES ('canceled', 'x', 'web')")
+    with pytest.raises(sqlite3.IntegrityError):
+        conn.execute("INSERT INTO analysis_jobs (status, scope, source) VALUES ('cancelled', 'x', 'web')")
+    assert conn.execute(
+        "SELECT 1 FROM sqlite_master WHERE type = 'index' AND name = 'analysis_jobs_status'"
+    ).fetchone()
 
 
 def test_refuses_newer_database(tmp_path):

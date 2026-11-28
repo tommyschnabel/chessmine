@@ -7,7 +7,7 @@
   · {{ g.book_name or g.opening or "unknown opening" }}
   {% if g.accuracy %}· accuracy {{ "%.1f"|format(g.accuracy) }}%, {{ g.blunders }} blunders, {{ g.mistakes }} mistakes{% endif %}
   · <a href="{{ g.url }}" target="_blank" rel="noopener">on {{ site_names[g.site] }} ↗</a></p>
-{% if not own %}<p class="flash bad">Not analysed yet.</p>{% endif %}
+{% if not own %}<p class="flash bad">Not analyzed yet.</p>{% endif %}
 <div class="board-layout" hx-boost="true" hx-target="main" hx-select="main" hx-swap="outerHTML show:none">
   <div class="board">
     {{ board }}

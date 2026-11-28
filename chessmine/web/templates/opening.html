@@ -7,7 +7,7 @@
   <a href="{{ url('/repeats', opening=family, color=color) }}">repeats in this opening</a></p>
 {% if s.games %}
 <div class="tiles">
-  <div class="tile"><div class="big">{{ s.games }}</div><div class="muted">analysed games</div></div>
+  <div class="tile"><div class="big">{{ s.games }}</div><div class="muted">analyzed games</div></div>
   <div class="tile"><div class="big">{{ "%.1f"|format(s.accuracy) }}%</div><div class="muted">accuracy</div></div>
   <div class="tile"><div class="big">{{ "%.2f"|format(s.bad_per_game) }}</div><div class="muted">mistakes per game</div></div>
   <div class="tile"><div class="big">{{ (100 * s.score)|pct }}</div><div class="muted">score</div></div>

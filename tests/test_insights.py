@@ -139,7 +139,7 @@ def test_position_detail(mined):
     assert qh5["won"] + qh5["drawn"] + qh5["lost"] == 2
     assert qh5["win_after"] < 50
 
-    # A move judged differently in different games shows its worst judgement,
+    # A move judged differently in different games shows its worst judgment,
     # not the alphabetically last one ("mistake" > "blunder").
     mined.execute("UPDATE moves SET class = 'mistake' WHERE rowid = (SELECT MIN(rowid) "
                   "FROM moves WHERE fen_key = ? AND move_san = 'Qh5')", (key,))
@@ -152,7 +152,7 @@ def test_openings_and_breakdown(mined):
     f = insights.Filter(account=1)
     rows = insights.openings(mined, f, min_games=1)
     assert [(r["line"], r["color"], r["games"]) for r in rows] == [("King's Pawn Game", "white", 4)]
-    assert rows[0]["analysed"] == 4 and rows[0]["bad_per_game"] > 0
+    assert rows[0]["analyzed"] == 4 and rows[0]["bad_per_game"] > 0
     assert insights.opening_variations(mined, f, "King's Pawn Game", "white")[0]["line"] == (
         "King's Pawn Game: Napoleon Attack")
     phases = {r["bucket"]: r for r in insights.breakdown(mined, f, "phase")}

@@ -40,11 +40,11 @@ def repeat_fen(client):
 def test_overview(client):
     r = client.get("/")
     assert r.status_code == 200
-    assert "games analysed" in r.text and "Qh5" in r.text
+    assert "games analyzed" in r.text and "Qh5" in r.text
     assert "<svg" not in r.text or "Not enough data" in r.text  # one month only: no line
     # Filters narrow everything; filter params survive into the nav links.
     r = client.get("/?color=black&tc=blitz")
-    assert "No analysed games match" in r.text
+    assert "No analyzed games match" in r.text
     assert 'href="/repeats?tc=blitz&amp;color=black"' in r.text
     assert 'name="account"' in r.text  # two accounts: account picker shown
 

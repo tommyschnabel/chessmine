@@ -14,7 +14,7 @@
       {% for t in time_classes %}<option {% if f.time_class == t %}selected{% endif %}>{{ t }}</option>{% endfor %}
     </select>
   </label>
-  <label>Colour
+  <label>Color
     <select name="color">
       <option value="">both</option>
       <option value="white" {% if f.color == "white" %}selected{% endif %}>white</option>

@@ -34,7 +34,7 @@ def conn(cfg):
     return conn
 
 
-def analysed(conn):
+def analyzed(conn):
     return {r[0] for r in conn.execute(
         "SELECT g.site_game_id FROM game_analysis ga JOIN games g ON g.id = ga.game_id")}
 
@@ -55,7 +55,7 @@ def test_since_limits_analysis_to_window(conn, cfg):
     report = analysis.analyze(conn, cfg.db_path, depth=16, since=since,
                               evaluator_factory=lambda: MaterialEvaluator([]))
     assert (report.total, report.analyzed) == (1, 1)
-    assert analysed(conn) == {"new"}
+    assert analyzed(conn) == {"new"}
 
 
 def test_should_stop_drops_unstarted_games_and_keeps_finished_ones(conn, cfg):
@@ -66,10 +66,10 @@ def test_should_stop_drops_unstarted_games_and_keeps_finished_ones(conn, cfg):
         progress=lambda r: seen.append(r.analyzed),
         should_stop=lambda: seen[-1] >= 1,
     )
-    assert report.cancelled
+    assert report.canceled
     # Window is workers*2 = 2 games; the second may already be running.
     assert 1 <= report.analyzed <= 2 < report.total == 3
-    assert "new" in analysed(conn) and "old" not in analysed(conn)
+    assert "new" in analyzed(conn) and "old" not in analyzed(conn)
 
 
 # --- the queue --------------------------------------------------------------
@@ -98,10 +98,10 @@ def test_cancel_queued_and_running(conn):
     a, _ = jobs.enqueue(conn, years=1)
     b, _ = jobs.enqueue(conn, years=2)
     assert jobs.claim_next(conn)["id"] == a
-    assert jobs.cancel(conn, b) == "cancelled"
+    assert jobs.cancel(conn, b) == "canceled"
     assert jobs.queued(conn) == []
     assert not jobs.cancel_requested(conn, a)
-    assert jobs.cancel(conn, a) == "cancelling"
+    assert jobs.cancel(conn, a) == "canceling"
     assert jobs.cancel_requested(conn, a)
     assert jobs.cancel(conn, 999) is None
 
@@ -114,7 +114,7 @@ def test_recover_requeues_interrupted_jobs(conn):
     jobs.claim_next(conn)
     jobs.cancel(conn, a)
     assert jobs.recover(conn) == 0
-    assert jobs.recent(conn)[0]["status"] == "cancelled"
+    assert jobs.recent(conn)[0]["status"] == "canceled"
 
 
 def test_rate_and_eta():
@@ -156,7 +156,7 @@ def test_worker_cancel_from_another_connection(conn, cfg, monkeypatch):
     monkeypatch.setattr(jobs, "record_progress", cancel_after_first)
     w.step()
     job = jobs.recent(conn)[0]
-    assert job["status"] == "cancelled" and job["done"] < 3
+    assert job["status"] == "canceled" and job["done"] < 3
 
 
 def test_scheduled_pass_queues_only_when_games_pending(conn, cfg, monkeypatch):
@@ -168,7 +168,7 @@ def test_scheduled_pass_queues_only_when_games_pending(conn, cfg, monkeypatch):
     w.next_pass = 0
     w.step()  # nothing new in the window: no job
     assert len(jobs.recent(conn)) == 1
-    assert analysed(conn) == {"new", "mid"}
+    assert analyzed(conn) == {"new", "mid"}
 
 
 def test_worker_leaves_job_queued_while_cli_holds_lock(conn, cfg, monkeypatch):
@@ -209,7 +209,7 @@ def test_account_job_analyses_only_that_account(conn, cfg, monkeypatch):
     assert jobs.who(jobs.queued(conn)[0]) == "you (chess.com)"
     worker = make_worker(cfg, monkeypatch)
     assert worker.run_job()
-    assert analysed(conn) == {"theirs"}
+    assert analyzed(conn) == {"theirs"}
 
 
 def test_restart_resumes_running_and_queued_jobs(conn, cfg, monkeypatch):
@@ -231,7 +231,7 @@ def test_restart_resumes_running_and_queued_jobs(conn, cfg, monkeypatch):
     hang.set()
     t.join(5)
     assert [(j["id"], j["status"]) for j in jobs.recent(conn)] == [(second, "done"), (first, "done")]
-    assert analysed(conn) == {"new", "mid", "old"}
+    assert analyzed(conn) == {"new", "mid", "old"}
 
 
 class BrokenOn:
@@ -266,4 +266,4 @@ def test_schedule_stops_retrying_a_game_that_fails(conn, cfg, monkeypatch):
     jobs.enqueue(conn, years=None, source="web")
     w.next_pass = float("inf")
     w.step()
-    assert analysed(conn) == {"new", "mid", "old"}
+    assert analyzed(conn) == {"new", "mid", "old"}

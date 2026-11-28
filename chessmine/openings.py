@@ -81,7 +81,7 @@ def identify_pgn(pgn: str) -> Opening | None:
 
 
 def label_games(conn: sqlite3.Connection, batch: int = 500) -> int:
-    """Name the opening of every game not yet labelled under this version."""
+    """Name the opening of every game not yet labeled under this version."""
     done = 0
     while True:
         rows = conn.execute(

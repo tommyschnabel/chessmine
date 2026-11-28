@@ -1,6 +1,6 @@
 """Engine analysis of the tracked side's moves.
 
-Each game is analysed once per *analysis key*. The key captures everything
+Each game is analyzed once per *analysis key*. The key captures everything
 that changes engine output: EVAL_LOGIC_VERSION and the search depth. A game
 whose stored key matches the current one is never sent to the engine again.
 To re-run the engine, bump EVAL_LOGIC_VERSION (when the evaluation code
@@ -18,7 +18,7 @@ The Stockfish build is recorded per game but isn't part of the key, so an
 engine upgrade alone doesn't re-run thousands of games. Bump
 EVAL_LOGIC_VERSION to force that.
 
-Judgement rules follow lichess (lila's Advice and WinPercent/AccuracyPercent)
+Judgment rules follow lichess (lila's Advice and WinPercent/AccuracyPercent)
 so numbers line up with what lichess shows.
 """
 
@@ -46,7 +46,7 @@ from . import db, features
 
 log = logging.getLogger(__name__)
 
-# Bump when how positions are evaluated changes: every game is re-analysed.
+# Bump when how positions are evaluated changes: every game is re-analyzed.
 EVAL_LOGIC_VERSION = 1
 # Bump when classification/accuracy from stored evals changes: cheap, no engine.
 CLASSIFY_VERSION = 2  # 2: phase/piece/time_trouble/decisive
@@ -55,7 +55,7 @@ CP_CEILING = 1000  # lila clamps centipawns here before computing win%
 
 # Thresholds on the drop in winning chances (-1..1 scale), from lila's
 # Advice. In win% points these are 5 / 10 / 15.
-JUDGEMENTS = ((0.3, "blunder"), (0.2, "mistake"), (0.1, "inaccuracy"))
+JUDGMENTS = ((0.3, "blunder"), (0.2, "mistake"), (0.1, "inaccuracy"))
 
 
 def analysis_key(depth: int) -> str:
@@ -71,7 +71,7 @@ def fen_key(board: chess.Board) -> str:
     return " ".join(board.fen().split()[:4])
 
 
-# --- evals and judgement maths ----------------------------------------------
+# --- evals and judgment maths ----------------------------------------------
 
 
 @dataclass(frozen=True)
@@ -141,7 +141,7 @@ def classify(cp_before: int, mate_before: int, cp_after: int, mate_after: int) -
     if mate_before and mate_before == mate_after:
         return None  # mate either way; longer or shorter isn't judged
     drop = winning_chances(cp_before) - winning_chances(cp_after)
-    for threshold, name in JUDGEMENTS:
+    for threshold, name in JUDGMENTS:
         if drop >= threshold:
             return name
     return None
@@ -166,7 +166,7 @@ class StockfishEvaluator:
         self.name = self.engine.id.get("name", "unknown engine")
 
     def evaluate(self, board: chess.Board, game: object = None) -> Eval:
-        info = self.engine.analyse(board, self.limit, game=game)
+        info = self.engine.analyze(board, self.limit, game=game)
         score = info["score"].white()
         pv = info.get("pv") or []
         return Eval(
@@ -459,7 +459,7 @@ def pending_games(
     retry_failed: bool = True,
     limit: int | None = None,
 ) -> list[sqlite3.Row]:
-    """Games never analysed, or analysed under different settings.
+    """Games never analyzed, or analyzed under different settings.
 
     Newest first, so any run works backwards from today and the games that
     matter most are done first. retry_failed=False leaves out games whose
@@ -510,7 +510,7 @@ class AnalysisRunning(Exception):
 
 @contextmanager
 def analysis_lock(db_path: str) -> Iterator[None]:
-    """Only one analyser per database, or two runs would analyse the same games."""
+    """Only one analyzer per database, or two runs would analyze the same games."""
     if db_path == ":memory:":
         yield
         return
@@ -535,7 +535,7 @@ class Report:
     positions_searched: int = 0
     seconds: float = 0.0
     total: int = 0  # games pending when the run started
-    cancelled: bool = False
+    canceled: bool = False
 
 
 def analyze(
@@ -552,7 +552,7 @@ def analyze(
     progress: Callable[[Report], None] | None = None,
     should_stop: Callable[[], bool] | None = None,
 ) -> Report:
-    """Analyse every pending game, newest first. Each game commits alone.
+    """Analyze every pending game, newest first. Each game commits alone.
 
     should_stop is polled every couple of seconds. When it returns True,
     games not yet started are dropped and the ones in progress are finished
@@ -628,13 +628,13 @@ def analyze(
                     report.positions_searched += len(result.new_positions)
                     if progress:
                         progress(report)
-                if not report.cancelled and should_stop and should_stop():
-                    report.cancelled = True
+                if not report.canceled and should_stop and should_stop():
+                    report.canceled = True
                     log.info("cancel requested; finishing games already in progress")
                     for fut in list(in_flight):
                         if fut.cancel():  # not started yet
                             in_flight.pop(fut)
-                if not report.cancelled:
+                if not report.canceled:
                     top_up()
     finally:
         for ev in evaluators:
@@ -676,16 +676,16 @@ def classify_from_pgn_evals(pgn: str, color_name: str) -> dict[int, str | None]:
 
 @dataclass
 class Validation:
-    # (lichess's judgement, ours) -> count; "-" = no judgement
+    # (lichess's judgment, ours) -> count; "-" = no judgment
     rules: dict[tuple[str, str], int] = field(default_factory=dict)
     engine: dict[tuple[str, str], int] = field(default_factory=dict)
     games: int = 0
 
 
 def validate(conn: sqlite3.Connection, eval_key: str) -> Validation:
-    """Compare with lichess's own judgements on games lichess analysed.
+    """Compare with lichess's own judgments on games lichess analyzed.
 
-    rules:  our classifier on lichess's evals. Tests the judgement rules alone.
+    rules:  our classifier on lichess's evals. Tests the judgment rules alone.
     engine: our full analysis. Adds engine and depth differences.
     """
     import json
@@ -693,15 +693,15 @@ def validate(conn: sqlite3.Connection, eval_key: str) -> Validation:
     result = Validation()
     rows = conn.execute(
         """
-        SELECT g.id, g.pgn, g.color, g.site_judgements FROM games g
+        SELECT g.id, g.pgn, g.color, g.site_judgments FROM games g
         JOIN game_analysis ga ON ga.game_id = g.id
-        WHERE g.site_judgements IS NOT NULL AND ga.eval_key = ?
+        WHERE g.site_judgments IS NOT NULL AND ga.eval_key = ?
         """,
         (eval_key,),
     ).fetchall()
     for row in rows:
         result.games += 1
-        theirs = {int(k): v for k, v in json.loads(row["site_judgements"]).items()}
+        theirs = {int(k): v for k, v in json.loads(row["site_judgments"]).items()}
         from_evals = classify_from_pgn_evals(row["pgn"], row["color"])
         ours = {m["ply"]: m["class"] for m in conn.execute(
             "SELECT ply, class FROM moves WHERE game_id = ?", (row["id"],))}

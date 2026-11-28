@@ -68,9 +68,9 @@ class Worker:
             report = ingest.sync_all(conn, self.session_factory(), self.cfg)
             log.info("ingest: %d new games, %d accounts failed",
                      sum(report.added.values()), len(report.errors))
-            labelled = openings.label_games(conn)
-            if labelled:
-                log.info("named the opening of %d games", labelled)
+            labeled = openings.label_games(conn)
+            if labeled:
+                log.info("named the opening of %d games", labeled)
             key = analysis.analysis_key(self.cfg.analysis_depth)
             since = jobs.since_for(self.years)
             if analysis.count_pending(conn, key, since=since, retry_failed=False):
@@ -123,8 +123,8 @@ class Worker:
             return True
         jobs.finish(self.conn, id, report)
         log.info(
-            "job %d %s: %d analysed, %d failed, %d positions searched, %.0fs",
-            id, "cancelled" if report.cancelled else "done",
+            "job %d %s: %d analyzed, %d failed, %d positions searched, %.0fs",
+            id, "canceled" if report.canceled else "done",
             report.analyzed, report.failed, report.positions_searched, report.seconds,
         )
         return True

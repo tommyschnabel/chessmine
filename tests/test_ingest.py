@@ -117,13 +117,13 @@ def test_sync_selected_account_ids():
     assert labels == ["lichess:Carol"]
 
 
-def test_backfill_lichess_judgements_only_fills_missing():
+def test_backfill_lichess_judgments_only_fills_missing():
     cfg, conn = setup({"CHESS_ACCOUNTS": "lichess:Carol"})
     ingest.sync_all(conn, FakeSession({LI_URL: FakeResponse(lines=[
         lichess_game(id="old", analysis=True), lichess_game(id="plain")])}), cfg)
-    conn.execute("UPDATE games SET site_judgements = NULL")  # as if ingested before v4
-    analysed = {"id": "old", "analysis": [{"eval": 1}, {"eval": 2, "judgment": {"name": "Mistake"}}]}
-    session = FakeSession({lichess.EXPORT_IDS_URL: FakeResponse(lines=[analysed])})
-    assert ingest.backfill_lichess_judgements(conn, session, cfg) == 1
+    conn.execute("UPDATE games SET site_judgments = NULL")  # as if ingested before v4
+    analyzed = {"id": "old", "analysis": [{"eval": 1}, {"eval": 2, "judgment": {"name": "Mistake"}}]}
+    session = FakeSession({lichess.EXPORT_IDS_URL: FakeResponse(lines=[analyzed])})
+    assert ingest.backfill_lichess_judgments(conn, session, cfg) == 1
     assert session.calls[0]["data"] == "old"  # games without lichess analysis aren't asked for
-    assert ingest.backfill_lichess_judgements(conn, FakeSession({}), cfg) == 0
+    assert ingest.backfill_lichess_judgments(conn, FakeSession({}), cfg) == 0
