@@ -14,7 +14,7 @@
         <span class="muted small">#{{ current.id }}, {{ current.source }}, started {{ current.started_at | ago }}</span>
         {% if current.cancel_requested %}
           <span class="bad">Stopping after the games in progress…</span>
-        {% else %}
+        {% elif request.state.authed %}
           <form class="inline" method="post" action="/analysis/jobs/{{ current.id }}/cancel"
                 hx-post="/analysis/jobs/{{ current.id }}/cancel" hx-target="#jobs" hx-swap="outerHTML"
                 hx-confirm="Stop this analysis? Finished games are kept.">
@@ -49,10 +49,12 @@
         <td>{{ j.id }}</td><td>{{ j.scope }}</td><td>{{ j | who }}</td>
         <td class="opt">{{ j.source }}</td><td>{{ j.created_at | ago }}</td>
         <td class="actions">
+          {% if request.state.authed %}
           <form class="inline" method="post" action="/analysis/jobs/{{ j.id }}/cancel"
                 hx-post="/analysis/jobs/{{ j.id }}/cancel" hx-target="#jobs" hx-swap="outerHTML">
             <button type="submit" class="danger">Remove</button>
           </form>
+          {% endif %}
         </td>
       </tr>
     {% endfor %}

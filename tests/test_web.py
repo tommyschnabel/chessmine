@@ -1,7 +1,7 @@
 import pytest
 from fastapi.testclient import TestClient
 
-from chessmine import db
+from chessmine import db, jobs
 from chessmine.config import load
 from chessmine.sources import chesscom, lichess
 from chessmine.web.app import ago, create_app
@@ -380,3 +380,20 @@ def test_login_url_sends_visitors_to_the_sign_in_page(tmp_path):
     assert target("//evil.example") == "https://auth.example.com/?rd=https%3A%2F%2Fchess.example.com%2F"
     page = client.get("/patterns", params={"tc": "blitz"}).text
     assert 'href="/login?next=/patterns%3Ftc%3Dblitz"' in page
+
+
+def test_only_signed_in_users_cancel_analysis(authed_env):
+    client, conn = authed_env
+    running, _ = jobs.enqueue(conn, years=None, source="web")
+    jobs.claim_next(conn)
+    queued, _ = jobs.enqueue(conn, years=1, source="web")
+    page = client.get("/analysis").text
+    assert "Cancel</button>" not in page and "Remove</button>" not in page
+    assert client.post(f"/analysis/jobs/{queued}/cancel").status_code == 403
+    assert "Sign in to cancel" in client.post(f"/analysis/jobs/{running}/cancel", headers=HX).text
+    assert [j["status"] for j in jobs.queued(conn)] == ["queued"]
+    assert not jobs.cancel_requested(conn, running)
+    page = client.get("/analysis", headers=AUTH).text
+    assert "Cancel</button>" in page and "Remove</button>" in page
+    assert "Removed" in client.post(f"/analysis/jobs/{queued}/cancel", headers={**HX, **AUTH}).text
+    assert "Stopping" in client.post(f"/analysis/jobs/{running}/cancel", headers={**HX, **AUTH}).text

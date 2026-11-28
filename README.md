@@ -152,8 +152,8 @@ Signing in is optional. Without `AUTH_HEADER` there is no login and every
 visitor can do everything. With it set, a request carrying that header (with
 a non-empty value) is signed in as that user; any other request is
 anonymous. Anonymous visitors can browse, sync and add accounts, but
-additions are limited to `ANON_ADDS_PER_HOUR` across all of them, and only
-signed-in users can delete accounts.
+additions are limited to `ANON_ADDS_PER_HOUR` across all of them. Only
+signed-in users can delete accounts or cancel analysis jobs.
 
 chessmine trusts the header as given, so whatever sits in front of it must
 set it for authenticated requests and strip it from all others. The

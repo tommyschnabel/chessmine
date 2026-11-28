@@ -269,14 +269,16 @@ def create_app(
     def picker_context(conn: sqlite3.Connection) -> dict:
         return {"accounts": db.list_accounts(conn)}
 
-    def render_jobs(request: Request, conn: sqlite3.Connection, **extra) -> Response:
+    def render_jobs(
+        request: Request, conn: sqlite3.Connection, status: int = 400, **extra
+    ) -> Response:
         if not is_htmx(request) and not extra.get("error"):
             return RedirectResponse("/analysis", status_code=303)
         ctx = jobs_context(conn, **extra)
         if is_htmx(request):
             return templates.TemplateResponse(request, "_jobs.html", ctx)
         ctx |= picker_context(conn)
-        return templates.TemplateResponse(request, "analysis.html", ctx, status_code=400)
+        return templates.TemplateResponse(request, "analysis.html", ctx, status_code=status)
 
     @app.get("/analysis", response_class=HTMLResponse)
     def analysis_page(request: Request, conn=Depends(get_conn)):
@@ -315,6 +317,8 @@ def create_app(
 
     @app.post("/analysis/jobs/{id}/cancel")
     def cancel_job(request: Request, id: int, conn=Depends(get_conn)):
+        if not request.state.authed:
+            return render_jobs(request, conn, status=403, error="Sign in to cancel analysis.")
         state = jobs.cancel(conn, id)
         if state is None:
             return render_jobs(request, conn, error="No such job.")
