@@ -153,7 +153,19 @@ docker run --rm --env-file .env -v "$PWD/data:/data" chessmine ingest
 
 ## License
 
-[WTFPL](LICENSE). Bundled third-party files keep their own licences: the
-opening book in `chessmine/openings/` is from
+Copyright (C) 2026 Tommy Schnabel-Jones. Licensed under the
+[GNU Affero General Public License v3.0 or later](LICENSE).
+
+AGPL was chosen to stay compatible with the lichess code this project builds
+on: the win-percentage and judgement formulas are ported from
+[lila](https://github.com/lichess-org/lila) (AGPL-3.0), and theme tagging is
+planned around
+[lichess-puzzler](https://github.com/lichess-org/lichess-puzzler)'s tagger
+(AGPL-3.0). It is also compatible with
+[python-chess](https://github.com/niklasf/python-chess) (GPL-3.0+) and
+Stockfish (GPL-3.0), which the Docker image bundles.
+
+Bundled third-party files keep their own licences: the opening book in
+`chessmine/openings/` is from
 [lichess-org/chess-openings](https://github.com/lichess-org/chess-openings)
 (CC0), and `htmx` is BSD-2-Clause.
