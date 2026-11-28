@@ -28,8 +28,8 @@ AUTH_HEADER      Optional request header carrying the signed-in user, set by
                  an authenticating reverse proxy (e.g. ``Remote-User``).
                  Unset: there is no login and every visitor can do
                  everything. Set: a request without it is anonymous and can
-                 browse, sync, queue analysis and add accounts (rate
-                 limited), but not delete accounts or cancel analysis. The proxy must strip or overwrite the header
+                 browse, sync and add accounts (rate limited), but not
+                 delete accounts or use the analysis page. The proxy must strip or overwrite the header
                  on requests it hasn't authenticated.
 LOGIN_URL        Optional sign-in page the Sign in link sends visitors to.
                  ``{return_to}`` in it becomes the URL-encoded address of the

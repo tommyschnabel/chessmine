@@ -90,6 +90,15 @@ def create_app(
         user = request.headers.get(cfg.auth_header, "").strip() if cfg.auth_header else ""
         request.state.user = user or None
         request.state.authed = cfg.auth_header is None or bool(user)
+        path = request.url.path
+        if not request.state.authed and (path == "/analysis" or path.startswith("/analysis/")):
+            # The whole analysis page (job queue, queueing, canceling) is for
+            # signed-in users. A page visit is sent to sign in and back.
+            if request.method == "GET" and request.headers.get("HX-Request") != "true":
+                back = path + (f"?{request.url.query}" if request.url.query else "")
+                return RedirectResponse(f"/login?next={quote(back, safe='/')}", status_code=303)
+            return Response("Sign in to use the analysis page.", status_code=403,
+                            media_type="text/plain")
         return await call_next(request)
 
     @app.get("/login")
@@ -317,8 +326,6 @@ def create_app(
 
     @app.post("/analysis/jobs/{id}/cancel")
     def cancel_job(request: Request, id: int, conn=Depends(get_conn)):
-        if not request.state.authed:
-            return render_jobs(request, conn, status=403, error="Sign in to cancel analysis.")
         state = jobs.cancel(conn, id)
         if state is None:
             return render_jobs(request, conn, error="No such job.")

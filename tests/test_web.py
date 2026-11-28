@@ -382,18 +382,24 @@ def test_login_url_sends_visitors_to_the_sign_in_page(tmp_path):
     assert 'href="/login?next=/patterns%3Ftc%3Dblitz"' in page
 
 
-def test_only_signed_in_users_cancel_analysis(authed_env):
+def test_analysis_page_is_for_signed_in_users(authed_env):
     client, conn = authed_env
     running, _ = jobs.enqueue(conn, years=None, source="web")
     jobs.claim_next(conn)
     queued, _ = jobs.enqueue(conn, years=1, source="web")
-    page = client.get("/analysis").text
-    assert "Cancel</button>" not in page and "Remove</button>" not in page
-    assert client.post(f"/analysis/jobs/{queued}/cancel").status_code == 403
-    assert "Sign in to cancel" in client.post(f"/analysis/jobs/{running}/cancel", headers=HX).text
+
+    r = client.get("/analysis", params={"x": "1"}, follow_redirects=False)
+    assert (r.status_code, r.headers["location"]) == (303, "/login?next=/analysis%3Fx%3D1")
+    assert client.get("/analysis/jobs", headers=HX).status_code == 403
+    assert client.post("/analysis/jobs", data={"window": "1y"}).status_code == 403
+    assert client.post(f"/analysis/jobs/{queued}/cancel", headers=HX).status_code == 403
+    assert client.post(f"/analysis/jobs/{running}/cancel").status_code == 403
     assert [j["status"] for j in jobs.queued(conn)] == ["queued"]
     assert not jobs.cancel_requested(conn, running)
+    assert 'href="/analysis"' not in client.get("/").text
+
     page = client.get("/analysis", headers=AUTH).text
     assert "Cancel</button>" in page and "Remove</button>" in page
+    assert 'href="/analysis"' in client.get("/", headers=AUTH).text
     assert "Removed" in client.post(f"/analysis/jobs/{queued}/cancel", headers={**HX, **AUTH}).text
     assert "Stopping" in client.post(f"/analysis/jobs/{running}/cancel", headers={**HX, **AUTH}).text

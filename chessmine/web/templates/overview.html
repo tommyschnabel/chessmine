@@ -4,8 +4,8 @@
 <h1>Overview</h1>
 {% include "_filters.html" %}
 {% if not s.games %}
-  <p class="muted">No analyzed games match. Add accounts on <a href="/accounts">Accounts</a>, and check
-    <a href="/analysis">Analysis</a> for progress.</p>
+  <p class="muted">No analyzed games match. Add accounts on <a href="/accounts">Accounts</a>{% if request.state.authed %}, and check
+    <a href="/analysis">Analysis</a> for progress{% endif %}.</p>
 {% else %}
 <div class="tiles">
   <div class="tile"><div class="big">{{ s.games }}</div><div class="muted">games analyzed</div></div>

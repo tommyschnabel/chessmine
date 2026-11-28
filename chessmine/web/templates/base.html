@@ -18,7 +18,7 @@
       <a href="/patterns{{ q }}">Patterns</a>
     </nav>
     <nav class="admin">
-      <a href="/analysis">Analysis</a>
+      {% if request.state.authed %}<a href="/analysis">Analysis</a>{% endif %}
       <a href="/accounts">Accounts</a>
       {% if auth_enabled %}
         {% if request.state.user %}<span class="muted user" title="Signed in">{{ request.state.user }}</span>
