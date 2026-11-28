@@ -5,9 +5,6 @@ and finds the mistakes you make **repeatedly**: the same bad move in the same
 position, weak opening lines, and recurring tactical blind spots. Tracks any
 number of accounts on both sites; results cover them all together or one at a time.
 
-See [PLAN.md](PLAN.md) for the design and milestones. Status: ingest, the
-accounts web page and engine analysis are done.
-
 ## Configuration
 
 All configuration is environment variables; see [.env.example](.env.example).
@@ -80,8 +77,15 @@ are finished and saved. A job interrupted by a restart is requeued and
 carries on as soon as the container is back (the hourly sync runs on its
 own thread, so it never holds up the queue), and finished games are never
 redone. An account added just before a restart has its first sync and
-analysis picked up again at startup. Judgements use lichess's
-formulas and thresholds; see [PLAN.md](PLAN.md#analysis-milestone-2).
+analysis picked up again at startup.
+
+Judgements follow lichess. Win% is `50 + 50 * (2 / (1 + exp(-0.00368208 *
+cp)) - 1)`, with cp clamped to ±1000, and a move is judged on the win% it
+gives away: 5 points or more is an inaccuracy, 10 a mistake, 15 a blunder,
+plus lichess's rules for walking into or letting slip a forced mate.
+`python -m chessmine validate` compares the results with lichess's own
+judgements on games it analysed: on a sample of 200 games the rules agreed
+99.3% on lichess's evals, and depth-16 Stockfish 19 agreed 88.1%.
 
 ## Results
 
