@@ -1,0 +1,30 @@
+name: Tests
+
+# Unit tests. Dependencies come from requirements-dev.txt, so a Renovate
+# upgrade that breaks the app fails here rather than in production.
+
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+
+jobs:
+  pytest:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-python@v7
+        with:
+          # Keep in step with the Dockerfile's base image.
+          python-version: '3.14'
+          cache: pip
+          cache-dependency-path: requirements*.txt
+
+      - name: Install dependencies
+        run: |
+          python -m pip install --upgrade pip
+          pip install -r requirements-dev.txt
+
+      - name: pytest
+        run: python -m pytest -q
