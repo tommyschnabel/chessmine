@@ -146,3 +146,10 @@ docker build -t chessmine .
 docker run -d --env-file .env -v "$PWD/data:/data" -p 8000:8000 chessmine   # serve
 docker run --rm --env-file .env -v "$PWD/data:/data" chessmine ingest
 ```
+
+## License
+
+[WTFPL](LICENSE). Bundled third-party files keep their own licences: the
+opening book in `chessmine/openings/` is from
+[lichess-org/chess-openings](https://github.com/lichess-org/chess-openings)
+(CC0), and `htmx` is BSD-2-Clause.

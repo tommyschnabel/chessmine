@@ -87,7 +87,7 @@ def test_multiple_accounts_and_filter():
         "SELECT a.username, g.color FROM games g JOIN accounts a ON a.id = g.account_id "
         "WHERE g.site_game_id = 'abcd1234' ORDER BY a.username"
     ).fetchall()
-    assert [tuple(r) for r in colors] == [("rival", "black"), ("Carol", "white")]
+    assert [tuple(r) for r in colors] == [("Carol", "white"), ("rival", "black")]
 
 
 def test_one_failing_account_does_not_stop_others_and_error_is_kept():
