@@ -21,6 +21,7 @@ All configuration is environment variables; see [.env.example](.env.example).
 | `ANALYSIS_HASH_MB` | Hash per engine process, default 64. |
 | `ANALYSIS_SINCE_YEARS` | Hourly scheduled analysis only covers the last N years. Default 0 = all games. |
 | `AUTH_HEADER` | Optional header naming the signed-in user, e.g. `Remote-User`. See [Signing in](#signing-in). |
+| `LOGIN_URL` | Optional sign-in page for the Sign in link; `{return_to}` becomes the page to come back to. |
 | `ANON_ADDS_PER_HOUR` | With `AUTH_HEADER` set, accounts anonymous visitors can add per hour, all together. Default 2. |
 
 Tokens need no scopes for game export. Create one at
@@ -156,8 +157,11 @@ signed-in users can delete accounts.
 
 chessmine trusts the header as given, so whatever sits in front of it must
 set it for authenticated requests and strip it from all others. The
-**Sign in** link goes to `/login?next=<page>`, which just redirects back;
-require authentication on that path so visiting it signs the user in.
+**Sign in** link goes to `/login?next=<page>`. With `LOGIN_URL` set, that
+sends the visitor to your sign-in page, with `{return_to}` in the URL
+replaced by the page to come back to, e.g.
+`https://auth.example.com/?rd={return_to}`. Without it, `/login` just
+redirects back, so require authentication on that path instead.
 
 ## Docker
 

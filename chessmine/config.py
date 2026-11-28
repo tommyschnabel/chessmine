@@ -31,6 +31,12 @@ AUTH_HEADER      Optional request header carrying the signed-in user, set by
                  browse, sync and add accounts (rate limited), but not
                  delete them. The proxy must strip or overwrite the header
                  on requests it hasn't authenticated.
+LOGIN_URL        Optional sign-in page the Sign in link sends visitors to.
+                 ``{return_to}`` in it becomes the URL-encoded address of the
+                 page they came from, e.g.
+                 ``https://auth.example.com/?rd={return_to}``. Unset: the
+                 link goes to /login, which only redirects back, for a proxy
+                 that requires sign-in on that path.
 ANON_ADDS_PER_HOUR  With AUTH_HEADER set: account additions allowed per hour
                  from all anonymous visitors together (default 2, 0 = none).
 """
@@ -121,6 +127,7 @@ class Config:
     analysis_since_years: int = 0  # 0 = all games
     auth_header: str | None = None  # None = no login; everyone is trusted
     anon_adds_per_hour: int = 2
+    login_url: str | None = None
 
     def lichess_token_for(self, username: str) -> str | None:
         return self.lichess_tokens.get(username.lower(), self.default_lichess_token)
@@ -139,4 +146,5 @@ def load(env: Mapping[str, str] = os.environ) -> Config:
         analysis_since_years=_int(env, "ANALYSIS_SINCE_YEARS", 0, minimum=0),
         auth_header=(env.get("AUTH_HEADER") or "").strip() or None,
         anon_adds_per_hour=_int(env, "ANON_ADDS_PER_HOUR", 2, minimum=0),
+        login_url=(env.get("LOGIN_URL") or "").strip() or None,
     )

@@ -365,3 +365,18 @@ def test_login_redirects_back_to_local_paths_only(authed_env):
     assert target("/accounts") == "/accounts"
     for evil in ("https://evil.example", "//evil.example", "/\\evil.example"):
         assert target(evil) == "/"
+
+
+def test_login_url_sends_visitors_to_the_sign_in_page(tmp_path):
+    cfg = load({"CHESS_DB_PATH": str(tmp_path / "t.db"), "AUTH_HEADER": "X-Auth-User",
+                "LOGIN_URL": "https://auth.example.com/?rd={return_to}"})
+    client = TestClient(create_app(cfg, runner=SyncRunner(cfg, FakeSession, spawn=lambda fn: None)),
+                        base_url="https://chess.example.com")
+    def target(next):
+        return client.get("/login", params={"next": next}, follow_redirects=False).headers["location"]
+    assert target("/accounts?x=1") == (
+        "https://auth.example.com/?rd=https%3A%2F%2Fchess.example.com%2Faccounts%3Fx%3D1"
+    )
+    assert target("//evil.example") == "https://auth.example.com/?rd=https%3A%2F%2Fchess.example.com%2F"
+    page = client.get("/patterns", params={"tc": "blitz"}).text
+    assert 'href="/login?next=/patterns%3Ftc%3Dblitz"' in page

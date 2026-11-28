@@ -11,6 +11,7 @@ import sqlite3
 import time
 from collections.abc import Callable, Iterator
 from pathlib import Path
+from urllib.parse import quote
 
 import requests
 from fastapi import Depends, FastAPI, Form, Request
@@ -92,10 +93,16 @@ def create_app(
         return await call_next(request)
 
     @app.get("/login")
-    def login(next: str = "/"):
-        """Have the proxy require sign-in on this path: once through, the
-        visitor goes back to where they were, now carrying the header."""
+    def login(request: Request, next: str = "/"):
+        """Send the visitor to LOGIN_URL, which brings them back to `next`.
+        Without LOGIN_URL, redirect straight back: the proxy is expected to
+        require sign-in on this path, so they return carrying the header."""
         safe = next if next.startswith("/") and not next.startswith("//") and "\\" not in next else "/"
+        if cfg.login_url:
+            return_to = str(request.base_url).rstrip("/") + safe
+            return RedirectResponse(
+                cfg.login_url.replace("{return_to}", quote(return_to, safe="")), status_code=303
+            )
         return RedirectResponse(safe, status_code=303)
 
     def get_conn() -> Iterator[sqlite3.Connection]:
