@@ -18,7 +18,7 @@ from collections.abc import Iterable
 from .config import Account
 from .sources.common import Game
 
-SCHEMA_VERSION = 7
+SCHEMA_VERSION = 8
 
 SCHEMA = """
 CREATE TABLE IF NOT EXISTS accounts (
@@ -61,6 +61,7 @@ CREATE TABLE IF NOT EXISTS games (
     pgn             TEXT NOT NULL,
     has_evals       INTEGER NOT NULL DEFAULT 0, -- PGN carries site engine evals
     site_judgements TEXT,                       -- lichess's judgements, JSON {ply: class}
+    failed_key      TEXT,                       -- eval_key its analysis last failed under
     -- opening from lichess's chess-openings book; see openings.py
     book_eco        TEXT,
     book_name       TEXT,
@@ -186,6 +187,13 @@ MIGRATIONS: dict[int, list[str]] = {
         "ALTER TABLE games ADD COLUMN opening_version INTEGER",
     ],
     7: ["ALTER TABLE analysis_jobs ADD COLUMN account_id INTEGER"],
+    8: [
+        "ALTER TABLE games ADD COLUMN failed_key TEXT",
+        # Games from a set-up position (chess.com odds and custom games) are
+        # no longer ingested; drop the ones already in. Cascades to analysis.
+        """DELETE FROM games WHERE pgn LIKE '%[SetUp "1"]%'
+             AND pgn NOT LIKE '%[FEN "rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1"]%'""",
+    ],
 }
 
 

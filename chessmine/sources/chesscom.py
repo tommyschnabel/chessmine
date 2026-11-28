@@ -10,7 +10,7 @@ from datetime import datetime, timezone
 
 import requests
 
-from .common import Game, get, pgn_headers
+from .common import Game, get, pgn_headers, standard_start
 
 ARCHIVES_URL = "https://api.chess.com/pub/player/{username}/games/archives"
 # Lowercase only: mixed-case usernames 404 on the published-data API.
@@ -82,6 +82,8 @@ def parse_game(raw: dict, username: str) -> Game | None:
     result = "win" if code == "win" else "draw" if code in DRAW_RESULTS else "loss"
 
     headers = pgn_headers(raw["pgn"])
+    if not standard_start(headers):
+        return None
     url = raw["url"]
     return Game(
         site_game_id=raw.get("uuid") or url,

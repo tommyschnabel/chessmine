@@ -232,3 +232,38 @@ def test_restart_resumes_running_and_queued_jobs(conn, cfg, monkeypatch):
     t.join(5)
     assert [(j["id"], j["status"]) for j in jobs.recent(conn)] == [(second, "done"), (first, "done")]
     assert analysed(conn) == {"new", "mid", "old"}
+
+
+class BrokenOn:
+    """Engine that dies on one position, like Stockfish on an illegal setup."""
+
+    name = "material 1.0"
+
+    def __init__(self, bad_game_moves):
+        self.inner = MaterialEvaluator([])
+        self.bad = bad_game_moves
+
+    def evaluate(self, board, game=None):
+        if len(board.move_stack) == self.bad:
+            import chess.engine
+            raise chess.engine.EngineTerminatedError("died")
+        return self.inner.evaluate(board, game)
+
+    def close(self):
+        pass
+
+
+def test_schedule_stops_retrying_a_game_that_fails(conn, cfg, monkeypatch):
+    w = make_worker(cfg, monkeypatch)
+    w.evaluator_factory = lambda: BrokenOn(5)
+    w.step()  # pass queues a job for every game; each dies at ply 5
+    assert jobs.recent(conn)[0]["failed"] == 3
+    w.next_pass = 0
+    w.step()
+    assert len(jobs.recent(conn)) == 1  # nothing queued again for it
+    # Queued by hand, it's tried again (and works with a healthy engine).
+    w.evaluator_factory = lambda: MaterialEvaluator([])
+    jobs.enqueue(conn, years=None, source="web")
+    w.next_pass = float("inf")
+    w.step()
+    assert analysed(conn) == {"new", "mid", "old"}

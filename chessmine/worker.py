@@ -73,7 +73,7 @@ class Worker:
                 log.info("named the opening of %d games", labelled)
             key = analysis.analysis_key(self.cfg.analysis_depth)
             since = jobs.since_for(self.years)
-            if analysis.count_pending(conn, key, since=since):
+            if analysis.count_pending(conn, key, since=since, retry_failed=False):
                 id, created = jobs.enqueue(conn, years=self.years, source="schedule")
                 if created:
                     log.info("queued analysis job %d (%s)", id, jobs.scope_for(self.years))
@@ -108,6 +108,9 @@ class Worker:
                     player=job["player"],
                     since=job["since"],
                     account_id=job["account_id"],
+                    # Scheduled jobs skip games that already failed; one
+                    # queued by hand gives them another go.
+                    retry_failed=job["source"] != "schedule",
                     progress=progress,
                     should_stop=lambda: jobs.cancel_requested(self.conn, id),
                 )

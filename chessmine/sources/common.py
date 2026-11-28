@@ -95,3 +95,14 @@ _HEADER_RE = re.compile(r'^\[(\w+)\s+"(.*)"\]\s*$', re.MULTILINE)
 
 def pgn_headers(pgn: str) -> dict[str, str]:
     return {m.group(1): m.group(2) for m in _HEADER_RE.finditer(pgn)}
+
+
+STARTING_FEN = "rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1"
+
+
+def standard_start(headers: dict[str, str]) -> bool:
+    """False for games set up from another position (odds games, custom
+    positions): not the chess we're mining, and some aren't positions an
+    engine will even load."""
+    fen = headers.get("FEN")
+    return fen is None or fen.split()[:4] == STARTING_FEN.split()[:4]

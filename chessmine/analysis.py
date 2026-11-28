@@ -430,6 +430,7 @@ def _pending_query(
     player: str | None,
     since: int | None,
     account_id: int | None = None,
+    retry_failed: bool = True,
 ) -> tuple[str, list]:
     query = f"""
         SELECT {select} FROM games g
@@ -447,6 +448,9 @@ def _pending_query(
     if account_id is not None:
         query += " AND g.account_id = ?"
         args.append(account_id)
+    if not retry_failed:
+        query += " AND g.failed_key IS NOT ?"
+        args.append(eval_key)
     return query, args
 
 
@@ -457,15 +461,19 @@ def pending_games(
     player: str | None = None,
     since: int | None = None,
     account_id: int | None = None,
+    retry_failed: bool = True,
     limit: int | None = None,
 ) -> list[sqlite3.Row]:
     """Games never analysed, or analysed under different settings.
 
     Newest first, so any run works backwards from today and the games that
-    matter most are done first.
+    matter most are done first. retry_failed=False leaves out games whose
+    analysis already failed under these settings, so the hourly schedule
+    doesn't retry a broken game forever; a job queued by hand still does.
     """
     query, args = _pending_query(
-        "g.id, g.pgn, g.color, g.time_control", eval_key, player, since, account_id
+        "g.id, g.pgn, g.color, g.time_control", eval_key, player, since, account_id,
+        retry_failed,
     )
     query += " ORDER BY g.played_at DESC, g.id DESC"
     if limit:
@@ -481,8 +489,11 @@ def count_pending(
     player: str | None = None,
     since: int | None = None,
     account_id: int | None = None,
+    retry_failed: bool = True,
 ) -> int:
-    query, args = _pending_query("COUNT(*)", eval_key, player, since, account_id)
+    query, args = _pending_query(
+        "COUNT(*)", eval_key, player, since, account_id, retry_failed
+    )
     return conn.execute(query, args).fetchone()[0]
 
 
@@ -543,6 +554,7 @@ def analyze(
     player: str | None = None,
     since: int | None = None,
     account_id: int | None = None,
+    retry_failed: bool = True,
     limit: int | None = None,
     progress: Callable[[Report], None] | None = None,
     should_stop: Callable[[], bool] | None = None,
@@ -557,7 +569,8 @@ def analyze(
     eval_key = analysis_key(depth)
     report = Report(reclassified=reclassify(conn, eval_key))
     games = pending_games(
-        conn, eval_key, player=player, since=since, account_id=account_id, limit=limit
+        conn, eval_key, player=player, since=since, account_id=account_id,
+        retry_failed=retry_failed, limit=limit,
     )
     report.total = len(games)
     if progress:
@@ -613,6 +626,9 @@ def analyze(
                     except Exception:
                         log.exception("game %s: analysis failed", row["id"])
                         report.failed += 1
+                        with conn:
+                            conn.execute("UPDATE games SET failed_key = ? WHERE id = ?",
+                                         (eval_key, row["id"]))
                         continue
                     save_result(conn, result, eval_key, engine)
                     report.analyzed += 1

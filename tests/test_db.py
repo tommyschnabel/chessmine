@@ -110,3 +110,23 @@ def test_web_account_regroup_and_delete_cascades(conn):
     assert conn.execute("SELECT COUNT(*) FROM sync_state").fetchone()[0] == 0
     with pytest.raises(db.AccountError):
         db.delete_web_account(conn, id)
+
+
+def test_v8_drops_games_from_set_up_positions(tmp_path):
+    path = str(tmp_path / "v7.db")
+    conn = db.connect(path)
+    acct = db.add_web_account(conn, Account("chesscom", "a", "a"))
+    odds = '[SetUp "1"]\n[FEN "rnbqkbnr/pppppppp/8/8/8/8/PPPPP1PP/RNBQKBNR w KQkq - 0 1"]\n\n1. e4 *'
+    std = '[SetUp "1"]\n[FEN "rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1"]\n\n1. e4 *'
+    for n, pgn in enumerate((odds, std, "1. e4 *")):
+        conn.execute(
+            "INSERT INTO games (account_id, site_game_id, url, played_at, color, result, "
+            "time_class, rated, pgn) VALUES (?, ?, '', 0, 'white', 'win', 'blitz', 1, ?)",
+            (acct, str(n), pgn))
+    conn.execute("ALTER TABLE games DROP COLUMN failed_key")
+    conn.execute("PRAGMA user_version = 7")
+    conn.commit()
+    conn.close()
+    conn = db.connect(path)
+    assert [r[0] for r in conn.execute("SELECT site_game_id FROM games ORDER BY 1")] == ["1", "2"]
+    assert "failed_key" in {r[1] for r in conn.execute("PRAGMA table_info(games)")}

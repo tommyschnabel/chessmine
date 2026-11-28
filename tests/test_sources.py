@@ -222,3 +222,14 @@ def test_fetch_games_by_ids_batches_posts():
     assert session.calls[1]["data"] == ids[-1]
     assert session.calls[0]["params"]["evals"] == "true"
     assert session.calls[0]["headers"]["Authorization"] == "Bearer lip_t"
+
+
+def test_chesscom_skips_games_from_a_set_up_position():
+    odds = chesscom_game()
+    odds["pgn"] = ('[SetUp "1"]\n[FEN "r1bqkb1r/pppppppp/8/8/8/8/PPPPPPPP/NNNNKNNN w kq - 0 1"]\n'
+                   + odds["pgn"])
+    assert chesscom.parse_game(odds, "Carol_CC") is None
+    standard = chesscom_game()
+    standard["pgn"] = ('[SetUp "1"]\n[FEN "rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1"]\n'
+                       + standard["pgn"])
+    assert chesscom.parse_game(standard, "Carol_CC") is not None
