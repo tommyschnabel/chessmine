@@ -297,3 +297,22 @@ def test_validate_rules_and_engine(conn):
     # First move has no prior eval, so plies 2 and 4 are compared.
     assert v.rules == {("-", "-"): 1, ("blunder", "blunder"): 1}
     assert v.engine == {("-", "-"): 1, ("blunder", "blunder"): 1}
+
+
+def test_stockfish_evaluator_matches_python_chess_api(monkeypatch):
+    # The other tests use fake evaluators, so check the real one's calls
+    # against python-chess's engine interface (no Stockfish needed).
+    from unittest import mock
+
+    engine = mock.create_autospec(chess.engine.SimpleEngine, instance=True)
+    engine.id = {"name": "Stockfish 19"}
+    engine.analyse.return_value = {
+        "score": chess.engine.PovScore(chess.engine.Cp(35), chess.WHITE),
+        "pv": [chess.Move.from_uci("e2e4"), chess.Move.from_uci("e7e5")],
+    }
+    monkeypatch.setattr(chess.engine.SimpleEngine, "popen_uci", lambda path: engine)
+    ev = analysis.StockfishEvaluator("stockfish", depth=8)
+    assert ev.name == "Stockfish 19"
+    assert ev.evaluate(chess.Board()) == analysis.Eval(cp=35, mate=None, best="e2e4", pv="e2e4 e7e5")
+    ev.close()
+    engine.quit.assert_called_once()

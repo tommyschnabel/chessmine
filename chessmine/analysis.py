@@ -166,7 +166,7 @@ class StockfishEvaluator:
         self.name = self.engine.id.get("name", "unknown engine")
 
     def evaluate(self, board: chess.Board, game: object = None) -> Eval:
-        info = self.engine.analyze(board, self.limit, game=game)
+        info = self.engine.analyse(board, self.limit, game=game)  # python-chess spells it "analyse"
         score = info["score"].white()
         pv = info.get("pv") or []
         return Eval(
