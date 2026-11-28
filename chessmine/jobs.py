@@ -107,7 +107,7 @@ def claim_next(conn: sqlite3.Connection) -> sqlite3.Row | None:
             """,
             (now, now, row["id"]),
         )
-    return conn.execute("SELECT * FROM analysis_jobs WHERE id = ?", (row["id"],)).fetchone()
+    return conn.execute(f"{_LIST} WHERE j.id = ?", (row["id"],)).fetchone()
 
 
 def unclaim(conn: sqlite3.Connection, job_id: int) -> None:

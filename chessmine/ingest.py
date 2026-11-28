@@ -44,6 +44,10 @@ def sync_lichess(conn, session, cfg: Config, account: sqlite3.Row, **get_kwargs)
         game = lichess.parse_game(raw, account["username"])
         if game and db.insert_game(conn, account["id"], game):
             added += 1
+            # Commit before reading on: the stream can stall for longer than
+            # other writers will wait for the lock (an unthrottled export is
+            # about 20 games a second, and lichess may pause it).
+            conn.commit()
         created = raw.get("createdAt")
         if created is not None and (newest is None or created > newest):
             newest = created
@@ -106,7 +110,7 @@ def backfill_lichess_judgments(conn: sqlite3.Connection, session, cfg: Config, *
             for game_id in games.get(raw.get("id"), []):
                 conn.execute("UPDATE games SET site_judgments = ? WHERE id = ?", (judged, game_id))
                 updated += 1
-        conn.commit()
+            conn.commit()  # as in sync_lichess: don't hold the lock across the stream
     return updated
 
 

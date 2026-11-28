@@ -127,3 +127,26 @@ def test_backfill_lichess_judgments_only_fills_missing():
     assert ingest.backfill_lichess_judgments(conn, session, cfg) == 1
     assert session.calls[0]["data"] == "old"  # games without lichess analysis aren't asked for
     assert ingest.backfill_lichess_judgments(conn, FakeSession({}), cfg) == 0
+
+
+def test_lichess_sync_releases_lock_while_streaming(tmp_path, monkeypatch):
+    path = str(tmp_path / "c.db")
+    cfg = load({"CHESS_ACCOUNTS": "lichess:Carol", "CHESS_DB_PATH": path})
+    conn = db.connect(path)
+    other = db.connect(path)
+    other.execute("PRAGMA busy_timeout = 0")
+    blocked = []
+
+    def stream(*a, **k):
+        yield lichess_game(id="a", created_at=1000)
+        # Mid-stream (lichess can stall here), another writer must get in.
+        try:
+            with other:
+                other.execute("UPDATE accounts SET created_at = created_at")
+        except Exception as exc:
+            blocked.append(exc)
+        yield lichess_game(id="b", created_at=2000)
+
+    monkeypatch.setattr(lichess, "fetch_games", stream)
+    assert ingest.sync_all(conn, FakeSession({}), cfg).added == {"lichess:Carol": 2}
+    assert blocked == []

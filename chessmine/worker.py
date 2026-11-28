@@ -14,6 +14,7 @@ doesn't hold up resuming, and a long backfill doesn't hold up syncing.
 from __future__ import annotations
 
 import logging
+import sqlite3
 import threading
 import time
 from collections.abc import Callable
@@ -24,6 +25,9 @@ import requests
 from . import analysis, db, ingest, jobs, openings
 from .config import Config
 from .sources.common import new_session
+
+FINISH_ATTEMPTS = 5
+FINISH_RETRY_SECONDS = 5
 
 log = logging.getLogger(__name__)
 
@@ -87,8 +91,7 @@ class Worker:
         if job is None:
             return False
         id = job["id"]
-        log.info("analysis job %d started: %s, %s", id, job["scope"], jobs.who(
-            jobs.running(self.conn)))
+        log.info("analysis job %d started: %s, %s", id, job["scope"], jobs.who(job))
         last = [0.0]
 
         def progress(report: analysis.Report) -> None:
@@ -119,15 +122,28 @@ class Worker:
             return False
         except Exception as exc:
             log.exception("job %d failed", id)
-            jobs.finish(self.conn, id, None, error=str(exc) or type(exc).__name__)
+            self._finish(id, None, error=str(exc) or type(exc).__name__)
             return True
-        jobs.finish(self.conn, id, report)
+        self._finish(id, report)
         log.info(
             "job %d %s: %d analyzed, %d failed, %d positions searched, %.0fs",
             id, "canceled" if report.canceled else "done",
             report.analyzed, report.failed, report.positions_searched, report.seconds,
         )
         return True
+
+    def _finish(self, id: int, report: analysis.Report | None, error: str | None = None) -> None:
+        """jobs.finish, retried: if the job can't be marked finished it stays
+        'running' and shows as the current job until the next restart."""
+        for attempt in range(FINISH_ATTEMPTS):
+            try:
+                jobs.finish(self.conn, id, report, error=error)
+                return
+            except sqlite3.OperationalError:
+                if attempt == FINISH_ATTEMPTS - 1:
+                    raise
+                log.warning("job %d: database busy, retrying finish", id)
+                time.sleep(FINISH_RETRY_SECONDS)
 
     def pass_if_due(self) -> None:
         if self.next_pass is None or self.clock() >= self.next_pass:

@@ -1,3 +1,4 @@
+import sqlite3
 import threading
 import time
 
@@ -267,3 +268,26 @@ def test_schedule_stops_retrying_a_game_that_fails(conn, cfg, monkeypatch):
     w.next_pass = float("inf")
     w.step()
     assert analyzed(conn) == {"new", "mid", "old"}
+
+
+def test_finish_retries_when_database_busy(conn, cfg, monkeypatch, caplog):
+    # A writer holding the lock past the timeout used to leave the job
+    # 'running' forever, shown as the current job beside the real one.
+    w = make_worker(cfg, monkeypatch)
+    w.next_pass = float("inf")
+    monkeypatch.setattr("chessmine.worker.FINISH_RETRY_SECONDS", 0)
+    real, calls = jobs.finish, []
+
+    def flaky(*a, **k):
+        calls.append(1)
+        if len(calls) < 3:
+            raise sqlite3.OperationalError("database is locked")
+        return real(*a, **k)
+
+    monkeypatch.setattr(jobs, "finish", flaky)
+    jobs.enqueue(conn, years=None, account_id=1)
+    with caplog.at_level("INFO"):
+        assert w.step()
+    assert jobs.recent(conn)[0]["status"] == "done"
+    assert len(calls) == 3
+    assert "started: all games, me (lichess)" in caplog.text
