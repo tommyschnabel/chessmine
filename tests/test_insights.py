@@ -160,6 +160,7 @@ def test_openings_and_breakdown(mined):
     rows = insights.openings(mined, f, min_games=1)
     assert [(r["line"], r["color"], r["games"]) for r in rows] == [("King's Pawn Game", "white", 4)]
     assert rows[0]["analyzed"] == 4 and rows[0]["bad_per_game"] > 0
+    assert rows[0]["won"] + rows[0]["drawn"] + rows[0]["lost"] == 4
     assert insights.opening_variations(mined, f, "King's Pawn Game", "white")[0]["line"] == (
         "King's Pawn Game: Napoleon Attack")
     phases = {r["bucket"]: r for r in insights.breakdown(mined, f, "phase")}
@@ -175,6 +176,7 @@ def test_summary_trend_and_game(mined):
     s = insights.summary(mined, f)
     assert s["games"] == 4 and s["bad_per_game"] == pytest.approx(1.0)
     assert sum(r["games"] for r in insights.trend(mined, f)) == 4
+    assert sum(r["won"] + r["drawn"] + r["lost"] for r in insights.trend(mined, f)) == 4
     g = insights.game(mined, 1)
     assert g["game"]["site_game_id"] == "g1" and 4 in g["moves"]
     assert insights.game(mined, 999) is None

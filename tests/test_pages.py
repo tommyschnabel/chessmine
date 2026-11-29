@@ -75,6 +75,7 @@ def test_position_page(client):
 def test_openings_pages(client):
     r = client.get("/openings")
     assert r.status_code == 200 and "King&#39;s Pawn Game" in r.text
+    assert ">W / D / L</a>" in r.text and "Games won / drawn / lost" in r.text
     assert client.get("/openings?sort=exit").status_code == 200
     r = client.get("/openings/line", params={"family": "King's Pawn Game", "color": "white"})
     assert r.status_code == 200 and "Napoleon Attack" in r.text and "Qh5" in r.text
@@ -85,6 +86,7 @@ def test_patterns(client):
     r = client.get("/patterns")
     assert r.status_code == 200
     assert "By phase" in r.text and "queen" in r.text and 'class="bar"' in r.text
+    assert ">W / D / L</th>" in r.text
 
 
 def test_game_page(client):

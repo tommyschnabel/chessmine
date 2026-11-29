@@ -90,6 +90,7 @@ def summary(conn: sqlite3.Connection, f: Filter) -> dict:
                AVG(ga.mistakes) AS mistakes,
                AVG(ga.inaccuracies) AS inaccuracies,
                AVG(CASE g.result WHEN 'win' THEN 1.0 WHEN 'draw' THEN 0.5 ELSE 0 END) AS score,
+               SUM(g.result = 'win') AS won, SUM(g.result = 'draw') AS drawn, SUM(g.result = 'loss') AS lost,
                AVG((SELECT COUNT(*) FROM moves m WHERE m.game_id = g.id AND {bad})) AS bad_per_game
         {ANALYZED} WHERE {where}
         """,
@@ -99,7 +100,7 @@ def summary(conn: sqlite3.Connection, f: Filter) -> dict:
 
 
 def trend(conn: sqlite3.Connection, f: Filter) -> list[dict]:
-    """Per month: games, accuracy, mistakes per game, score."""
+    """Per month: games, accuracy, mistakes per game, score, wins / draws / losses."""
     where, args = f.analyzed_where()
     bad, bad_args = f.bad_where()
     return _rows(
@@ -110,7 +111,8 @@ def trend(conn: sqlite3.Connection, f: Filter) -> list[dict]:
                AVG(ga.accuracy) AS accuracy,
                AVG(ga.blunders) AS blunders,
                AVG((SELECT COUNT(*) FROM moves m WHERE m.game_id = g.id AND {bad})) AS bad_per_game,
-               AVG(CASE g.result WHEN 'win' THEN 1.0 WHEN 'draw' THEN 0.5 ELSE 0 END) AS score
+               AVG(CASE g.result WHEN 'win' THEN 1.0 WHEN 'draw' THEN 0.5 ELSE 0 END) AS score,
+               SUM(g.result = 'win') AS won, SUM(g.result = 'draw') AS drawn, SUM(g.result = 'loss') AS lost
         {ANALYZED} WHERE {where}
         GROUP BY month ORDER BY month
         """,
@@ -275,6 +277,7 @@ def openings(
                MIN(g.book_eco) AS eco,
                COUNT(*) AS games,
                AVG(CASE g.result WHEN 'win' THEN 1.0 WHEN 'draw' THEN 0.5 ELSE 0 END) AS score,
+               SUM(g.result = 'win') AS won, SUM(g.result = 'draw') AS drawn, SUM(g.result = 'loss') AS lost,
                COUNT(ga.game_id) AS analyzed,
                AVG(ga.accuracy) AS accuracy,
                AVG(CASE WHEN ga.game_id IS NULL THEN NULL ELSE

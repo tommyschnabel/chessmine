@@ -10,18 +10,18 @@
   <div class="tile"><div class="big">{{ s.games }}</div><div class="muted">analyzed games</div></div>
   <div class="tile"><div class="big">{{ "%.1f"|format(s.accuracy) }}%</div><div class="muted">accuracy</div></div>
   <div class="tile"><div class="big">{{ "%.2f"|format(s.bad_per_game) }}</div><div class="muted">mistakes per game</div></div>
-  <div class="tile"><div class="big">{{ (100 * s.score)|pct }}</div><div class="muted">score</div></div>
+  <div class="tile"><div class="big">{{ (100 * s.score)|pct }}</div><div class="muted" title="Wins count 1, draws ½, losses 0">score</div></div>
 </div>
 {% endif %}
 <div class="cols">
   <section>
     <h2>Variations</h2>
     <div class="scroll-x"><table class="list">
-      <thead><tr><th>Line</th><th class="num">Games</th><th class="num">Score</th><th class="num">Out of book</th></tr></thead>
+      <thead><tr><th>Line</th><th class="num">Games</th><th class="num" title="Games won / drawn / lost">W / D / L</th><th class="num">Out of book</th></tr></thead>
       <tbody>
       {% for r in variations %}
         <tr><td>{{ r.line.split(": ", 1)[1] if ": " in r.line else "(main line)" }} <span class="muted small">{{ r.eco }}</span></td>
-          <td class="num">{{ r.games }}</td><td class="num">{{ (100 * r.score)|pct }}</td>
+          <td class="num">{{ r.games }}</td><td class="num">{{ r.won }} / {{ r.drawn }} / {{ r.lost }}</td>
           <td class="num">{{ r.exit_win|pct }}</td></tr>
       {% endfor %}
       </tbody>

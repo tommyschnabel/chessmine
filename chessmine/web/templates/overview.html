@@ -12,7 +12,7 @@
   <div class="tile"><div class="big">{{ "%.1f"|format(s.accuracy) }}%</div><div class="muted">accuracy</div></div>
   <div class="tile"><div class="big">{{ "%.2f"|format(s.bad_per_game) }}</div><div class="muted">mistakes per game</div></div>
   <div class="tile"><div class="big">{{ "%.2f"|format(s.blunders) }}</div><div class="muted">blunders per game</div></div>
-  <div class="tile"><div class="big">{{ (100 * s.score)|pct }}</div><div class="muted">score</div></div>
+  <div class="tile"><div class="big">{{ (100 * s.score)|pct }}</div><div class="muted" title="Wins count 1, draws ½, losses 0">score</div></div>
 </div>
 
 <div class="cols">
@@ -36,11 +36,11 @@
     <h2>Openings you come out of worst <a class="small" href="{{ url('/openings', sort='exit') }}">all →</a></h2>
     {% if costly %}
     <div class="scroll-x"><table class="list">
-      <thead><tr><th>Opening</th><th class="num">Games</th><th class="num">Score</th><th class="num" title="Your average winning chances after your last opening move">Out of book</th></tr></thead>
+      <thead><tr><th>Opening</th><th class="num">Games</th><th class="num" title="Games won / drawn / lost">W / D / L</th><th class="num" title="Your average winning chances after your last opening move">Out of book</th></tr></thead>
       <tbody>
       {% for r in costly %}
         <tr><td><a href="{{ url('/openings/line', family=r.line, color=r.color) }}">{{ r.line }}</a> <span class="muted small">as {{ r.color }}</span></td>
-          <td class="num">{{ r.games }}</td><td class="num">{{ (100 * r.score)|pct }}</td>
+          <td class="num">{{ r.games }}</td><td class="num">{{ r.won }} / {{ r.drawn }} / {{ r.lost }}</td>
           <td class="num">{{ r.exit_win|pct }}</td></tr>
       {% endfor %}
       </tbody>

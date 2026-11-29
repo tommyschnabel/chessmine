@@ -27,8 +27,8 @@
 {{ score_chart }}
 <details><summary class="small muted">Table</summary>
   <div class="scroll-x"><table class="list">
-    <thead><tr><th>Month</th><th class="num">Games</th><th class="num">Accuracy</th><th class="num">Mistakes / game</th><th class="num">Score</th></tr></thead>
-    <tbody>{% for t in trend %}<tr><td>{{ t.month }}</td><td class="num">{{ t.games }}</td><td class="num">{{ "%.1f"|format(t.accuracy) }}</td><td class="num">{{ "%.2f"|format(t.bad_per_game) }}</td><td class="num">{{ (100 * t.score)|pct }}</td></tr>{% endfor %}</tbody>
+    <thead><tr><th>Month</th><th class="num">Games</th><th class="num">Accuracy</th><th class="num">Mistakes / game</th><th class="num" title="Games won / drawn / lost">W / D / L</th></tr></thead>
+    <tbody>{% for t in trend %}<tr><td>{{ t.month }}</td><td class="num">{{ t.games }}</td><td class="num">{{ "%.1f"|format(t.accuracy) }}</td><td class="num">{{ "%.2f"|format(t.bad_per_game) }}</td><td class="num">{{ t.won }} / {{ t.drawn }} / {{ t.lost }}</td></tr>{% endfor %}</tbody>
   </table></div>
 </details>
 {% endblock %}

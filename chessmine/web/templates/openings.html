@@ -3,19 +3,19 @@
 {% block content %}
 <h1>Openings</h1>
 {% include "_filters.html" %}
-<p class="muted small">Named from the lichess opening book by position. Score covers every game; accuracy, mistakes and
+<p class="muted small">Named from the lichess opening book by position. Wins / draws / losses cover every game; accuracy, mistakes and
   opening loss only analyzed ones. Opening loss: average win% you give away during the opening phase, per game.</p>
-{% macro th(key, label, cls="num") %}<th class="{{ cls }}"><a href="{{ url('/openings', sort=key) }}" {% if sort == key %}class="on"{% endif %}>{{ label }}</a></th>{% endmacro %}
+{% macro th(key, label, cls="num", hint="") %}<th class="{{ cls }}"{% if hint %} title="{{ hint }}"{% endif %}><a href="{{ url('/openings', sort=key) }}" {% if sort == key %}class="on"{% endif %}>{{ label }}</a></th>{% endmacro %}
 {% if rows %}
 <div class="scroll-x"><table class="list">
-  <thead><tr><th>Opening</th><th class="opt">As</th>{{ th("games", "Games") }}{{ th("score", "Score") }}<th class="num opt">Analyzed</th>{{ th("accuracy", "Accuracy", "num opt") }}{{ th("mistakes", "Mistakes / game") }}{{ th("exit", "Out of book") }}</tr></thead>
+  <thead><tr><th>Opening</th><th class="opt">As</th>{{ th("games", "Games") }}{{ th("score", "W / D / L", hint="Games won / drawn / lost. Sorts by score: wins count 1, draws ½") }}<th class="num opt">Analyzed</th>{{ th("accuracy", "Accuracy", "num opt") }}{{ th("mistakes", "Mistakes / game") }}{{ th("exit", "Out of book") }}</tr></thead>
   <tbody>
   {% for r in rows %}
     <tr class="clickable" onclick="location='{{ url('/openings/line', family=r.line, color=r.color) }}'">
       <td><a href="{{ url('/openings/line', family=r.line, color=r.color) }}">{{ r.line }}</a> <span class="muted small">{{ r.eco }}</span><span class="sm-only muted small">as {{ r.color }}</span></td>
       <td class="opt">{{ r.color }}</td>
       <td class="num">{{ r.games }}</td>
-      <td class="num">{{ (100 * r.score)|pct }}</td>
+      <td class="num">{{ r.won }} / {{ r.drawn }} / {{ r.lost }}</td>
       <td class="num opt">{{ r.analyzed }}</td>
       <td class="num opt">{{ "%.1f"|format(r.accuracy) if r.accuracy else "–" }}</td>
       <td class="num">{{ "%.2f"|format(r.bad_per_game) if r.bad_per_game is not none else "–" }}</td>
