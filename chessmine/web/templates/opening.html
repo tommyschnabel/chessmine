@@ -34,10 +34,10 @@
     {% if spots %}
     <h2>Trouble spots</h2>
     <div class="scroll-x"><table class="list">
-      <thead><tr><th>Moves you played</th><th>Best</th><th class="num">Games</th></tr></thead>
+      <thead><tr><th>Moves you played</th><th>Best</th><th class="num" title="Games you won / games that reached this position">Won</th></tr></thead>
       <tbody>{% for r in spots %}
         <tr><td><a href="{{ url('/position', fen=r.fen_key) }}"><span class="muted">{{ r.ply|move_no }}</span> {{ r.moves_played.replace(",", ", ") }}</a></td>
-          <td class="good">{{ r.best_san or "?" }}</td><td class="num">{{ r.games }} / {{ r.reached }}</td></tr>
+          <td class="good">{{ r.best_san or "?" }}</td><td class="num">{{ r.won }} / {{ r.reached }}</td></tr>
       {% endfor %}</tbody>
     </table></div>
     {% endif %}

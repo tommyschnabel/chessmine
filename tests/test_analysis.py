@@ -166,7 +166,7 @@ def test_black_side_and_terminal_mate_needs_no_engine(conn):
     assert final not in calls
 
 
-def test_never_reanalyses_unchanged_games(conn):
+def test_never_reanalyzes_unchanged_games(conn):
     add(conn, make_game("g1", HANG_QUEEN))
     calls = []
     first = run(conn, calls)
@@ -192,7 +192,7 @@ def test_position_cache_shares_openings_across_games(conn):
     assert fen_key(chess.Board()) not in calls
 
 
-def test_depth_change_reanalyses_and_prunes_old_cache(conn):
+def test_depth_change_reanalyzes_and_prunes_old_cache(conn):
     add(conn, make_game("g1", HANG_QUEEN))
     run(conn, [], depth=16)
     calls = []

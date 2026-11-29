@@ -52,7 +52,7 @@ class Filter:
             clauses.append("g.rated = 1")
         return " AND ".join(clauses), args
 
-    def analysed_where(self) -> tuple[str, list]:
+    def analyzed_where(self) -> tuple[str, list]:
         """games_where plus: analyzed under the current settings (needs ga)."""
         where, args = self.games_where()
         return f"{where} AND ga.eval_key = ?", [*args, self.eval_key]
@@ -80,7 +80,7 @@ def _rows(conn, sql, args) -> list[dict]:
 
 
 def summary(conn: sqlite3.Connection, f: Filter) -> dict:
-    where, args = f.analysed_where()
+    where, args = f.analyzed_where()
     bad, bad_args = f.bad_where()
     row = conn.execute(
         f"""
@@ -100,7 +100,7 @@ def summary(conn: sqlite3.Connection, f: Filter) -> dict:
 
 def trend(conn: sqlite3.Connection, f: Filter) -> list[dict]:
     """Per month: games, accuracy, mistakes per game, score."""
-    where, args = f.analysed_where()
+    where, args = f.analyzed_where()
     bad, bad_args = f.bad_where()
     return _rows(
         conn,
@@ -126,17 +126,18 @@ def repeats(
 ) -> list[dict]:
     """The same wrong move in the same position, in min_games+ games.
 
-    Ranked by total win% thrown away. 'reached' is how many of your games
-    got to the position at all, so 'games / reached' is how often you go
-    wrong there. kind is 'repertoire' for cheap early repeats (an opening
-    choice) and 'blunder' otherwise.
+    Ranked by total win% thrown away. 'games' counts games where the move
+    was judged a mistake; 'played' is every game where you played it here
+    and 'won' how many of those you won. 'reached' is how many of your
+    games got to the position at all. kind is 'repertoire' for cheap early
+    repeats (an opening choice) and 'blunder' otherwise.
     """
-    where, args = f.analysed_where()
+    where, args = f.analyzed_where()
     bad, bad_args = f.bad_where()
     rows = _rows(
         conn,
         f"""
-        WITH scope AS (SELECT g.id {ANALYZED} WHERE {where}),
+        WITH scope AS (SELECT g.id, g.result {ANALYZED} WHERE {where}),
         bad AS (
             SELECT m.fen_key, m.move_uci,
                    MAX(m.move_san) AS move_san,
@@ -153,6 +154,11 @@ def repeats(
         SELECT b.*,
                (SELECT COUNT(DISTINCT m2.game_id) FROM moves m2 JOIN scope s2 ON s2.id = m2.game_id
                  WHERE m2.fen_key = b.fen_key) AS reached,
+               (SELECT COUNT(DISTINCT m2.game_id) FROM moves m2 JOIN scope s2 ON s2.id = m2.game_id
+                 WHERE m2.fen_key = b.fen_key AND m2.move_uci = b.move_uci) AS played,
+               (SELECT COUNT(DISTINCT m2.game_id) FROM moves m2 JOIN scope s2 ON s2.id = m2.game_id
+                 WHERE m2.fen_key = b.fen_key AND m2.move_uci = b.move_uci
+                   AND s2.result = 'win') AS won,
                (SELECT m3.best_san FROM moves m3 WHERE m3.fen_key = b.fen_key
                  AND m3.move_uci = b.move_uci AND m3.best_san IS NOT NULL LIMIT 1) AS best_san,
                (SELECT m3.best_uci FROM moves m3 WHERE m3.fen_key = b.fen_key
@@ -175,13 +181,14 @@ def repeats(
 def trouble_spots(
     conn: sqlite3.Connection, f: Filter, *, min_games: int = 2, limit: int = 100
 ) -> list[dict]:
-    """Positions you went wrong in, in min_games+ games, whatever the move."""
-    where, args = f.analysed_where()
+    """Positions you went wrong in, in min_games+ games, whatever the move.
+    'reached' is every game that got here, 'won' how many of those you won."""
+    where, args = f.analyzed_where()
     bad, bad_args = f.bad_where()
     return _rows(
         conn,
         f"""
-        WITH scope AS (SELECT g.id {ANALYZED} WHERE {where})
+        WITH scope AS (SELECT g.id, g.result {ANALYZED} WHERE {where})
         SELECT m.fen_key,
                COUNT(DISTINCT m.game_id) AS games,
                COUNT(DISTINCT m.move_uci) AS distinct_moves,
@@ -191,6 +198,8 @@ def trouble_spots(
                MIN(m.ply) AS ply,
                (SELECT COUNT(DISTINCT m2.game_id) FROM moves m2 JOIN scope s2 ON s2.id = m2.game_id
                  WHERE m2.fen_key = m.fen_key) AS reached,
+               (SELECT COUNT(DISTINCT m2.game_id) FROM moves m2 JOIN scope s2 ON s2.id = m2.game_id
+                 WHERE m2.fen_key = m.fen_key AND s2.result = 'win') AS won,
                MAX(m.best_san) AS best_san
         FROM moves m JOIN scope s ON s.id = m.game_id
         WHERE {bad}
@@ -205,7 +214,7 @@ def trouble_spots(
 
 def position(conn: sqlite3.Connection, f: Filter, fen_key: str) -> dict:
     """Everything about one position: what you played there and how it went."""
-    where, args = f.analysed_where()
+    where, args = f.analyzed_where()
     moves = _rows(
         conn,
         f"""
@@ -308,7 +317,7 @@ def breakdown(conn: sqlite3.Connection, f: Filter, dimension: str) -> list[dict]
         "time_class": "g.time_class",
         "color": "g.color",
     }[dimension]
-    where, args = f.analysed_where()
+    where, args = f.analyzed_where()
     bad, bad_args = f.bad_where()
     return _rows(
         conn,

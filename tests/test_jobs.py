@@ -197,7 +197,7 @@ def test_insert_game_tolerates_duplicates(conn):
     assert not db.insert_game(conn, 1, g)
 
 
-def test_account_job_analyses_only_that_account(conn, cfg, monkeypatch):
+def test_account_job_analyzes_only_that_account(conn, cfg, monkeypatch):
     other = db.add_web_account(conn, Account("chesscom", "you"))
     db.insert_game(conn, other, game("theirs", HANG_QUEEN, 5))
     conn.commit()

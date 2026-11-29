@@ -117,6 +117,11 @@ def test_repeats_find_same_move_in_same_position(mined):
     r = rows[0]
     assert (r["move_san"], r["games"], r["reached"], r["kind"]) == ("Qh5", 2, 4, "blunder")
     assert r["best_san"] and r["avg_loss"] > 30
+    assert (r["won"], r["played"]) == (2, 2)  # fixture games are all wins
+    mined.execute("UPDATE games SET result = 'loss' WHERE site_game_id = 'g1'")
+    r = insights.repeats(mined, f)[0]
+    assert (r["won"], r["played"]) == (1, 2)
+    mined.execute("UPDATE games SET result = 'win' WHERE site_game_id = 'g1'")
     # Every account together: the other account's game counts too.
     assert insights.repeats(mined, insights.Filter())[0]["games"] == 3
     assert insights.repeats(mined, f, min_games=3) == []
@@ -127,7 +132,9 @@ def test_trouble_spots_group_different_wrong_moves(mined):
     assert len(rows) == 1
     # The material-only fake engine also dislikes 3. Nc3 (it leaves e4 hanging).
     assert set(rows[0]["moves_played"].split(",")) == {"Qh5", "Qxf6", "Nc3"}
-    assert (rows[0]["games"], rows[0]["reached"]) == (4, 4)
+    assert (rows[0]["games"], rows[0]["reached"], rows[0]["won"]) == (4, 4, 4)
+    mined.execute("UPDATE games SET result = 'draw' WHERE site_game_id IN ('g3', 'g4')")
+    assert insights.trouble_spots(mined, insights.Filter(account=1))[0]["won"] == 2
 
 
 def test_position_detail(mined):

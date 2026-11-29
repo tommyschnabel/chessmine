@@ -184,14 +184,14 @@ def run_report(cfg: config.Config, conn, args) -> int:
           f"{s['bad_per_game']:.2f} mistakes/game ({s['blunders']:.2f} blunders)\n")
 
     print("REPEATED MISTAKES (same position, same move)")
-    print(f"  {'move':<8}{'best':<8}{'games':>9}{'avg loss':>10}{'ply':>5}  kind")
+    print(f"  {'move':<8}{'best':<8}{'won':>9}{'avg loss':>10}{'ply':>5}  kind")
     for r in insights.repeats(conn, f, limit=args.top):
-        print(f"  {r['move_san']:<8}{r['best_san'] or '?':<8}{r['games']:>4}/{r['reached']:<4}"
+        print(f"  {r['move_san']:<8}{r['best_san'] or '?':<8}{r['won']:>4}/{r['played']:<4}"
               f"{r['avg_loss']:>10.1f}{r['ply']:>5}  {r['kind']}")
 
     print("\nTROUBLE SPOTS (same position, different wrong moves)")
     for r in insights.trouble_spots(conn, f, limit=min(args.top, 10)):
-        print(f"  ply {r['ply']:>3}: {r['games']}/{r['reached']} games wrong, played "
+        print(f"  ply {r['ply']:>3}: wrong in {r['games']}, won {r['won']}/{r['reached']}, played "
               f"{r['moves_played']}; best {r['best_san']}")
 
     print("\nOPENINGS")
