@@ -1,0 +1,10 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64">
+  <!-- chessmine favicon: a pawn drawn from basic shapes for this project. -->
+  <rect width="64" height="64" rx="14" fill="#3b6ea5"/>
+  <g fill="#fafaf9">
+    <circle cx="32" cy="17" r="8"/>
+    <rect x="22" y="26" width="20" height="4.5" rx="2.25"/>
+    <path d="M26.5 30.5C26.5 38 22.5 43 20 48.5H44C41.5 43 37.5 38 37.5 30.5Z"/>
+    <rect x="15" y="48" width="34" height="7.5" rx="2.5"/>
+  </g>
+</svg>

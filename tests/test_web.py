@@ -403,3 +403,13 @@ def test_analysis_page_is_for_signed_in_users(authed_env):
     assert 'href="/analysis"' in client.get("/", headers=AUTH).text
     assert "Removed" in client.post(f"/analysis/jobs/{queued}/cancel", headers={**HX, **AUTH}).text
     assert "Stopping" in client.post(f"/analysis/jobs/{running}/cancel", headers={**HX, **AUTH}).text
+
+
+def test_favicon(env):
+    client, *_ = env
+    page = client.get("/accounts").text
+    assert 'rel="icon" href="' in page and "favicon.svg" in page
+    for path in ("/static/favicon.svg", "/static/favicon-32.png",
+                 "/static/apple-touch-icon.png", "/favicon.ico"):
+        assert client.get(path).status_code == 200, path
+    assert client.get("/favicon.ico").headers["content-type"] == "image/png"

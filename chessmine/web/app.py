@@ -15,7 +15,7 @@ from urllib.parse import quote
 
 import requests
 from fastapi import Depends, FastAPI, Form, Request
-from fastapi.responses import HTMLResponse, RedirectResponse, Response
+from fastapi.responses import FileResponse, HTMLResponse, RedirectResponse, Response
 from fastapi.staticfiles import StaticFiles
 from fastapi.templating import Jinja2Templates
 
@@ -100,6 +100,11 @@ def create_app(
             return Response("Sign in to use the analysis page.", status_code=403,
                             media_type="text/plain")
         return await call_next(request)
+
+    @app.get("/favicon.ico", include_in_schema=False)
+    def favicon():
+        # For clients that ask for the conventional path; PNG is fine there.
+        return FileResponse(HERE / "static" / "favicon-32.png", media_type="image/png")
 
     @app.get("/login")
     def login(request: Request, next: str = "/"):
