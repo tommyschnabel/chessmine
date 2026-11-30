@@ -11,7 +11,7 @@
     {{ sec.chart }}
     <details><summary class="small muted">Table</summary>
       <div class="scroll-x"><table class="list">
-        <thead><tr><th></th><th class="num opt">Moves</th><th class="num">Mistakes {{ info("Mistakes and blunders, plus inaccuracies with “count inaccuracies” on") }}</th><th class="num">Blunders</th><th class="num">Accuracy {{ info("Average move accuracy (lichess's formula). 100 means every move kept the engine's evaluation") }}</th></tr></thead>
+        <thead><tr><th></th><th class="num opt">Moves</th><th class="num">Mistakes {{ info("Mistakes and blunders, plus inaccuracies with “include inaccuracies” on") }}</th><th class="num">Blunders</th><th class="num">Accuracy {{ info("Average move accuracy (lichess's formula). 100 means every move kept the engine's evaluation") }}</th></tr></thead>
         <tbody>{% for r in sec.rows %}<tr><td>{{ r.name }}</td><td class="num opt">{{ r.moves }}</td><td class="num">{{ r.bad }}</td><td class="num">{{ r.blunders }}</td><td class="num">{{ "%.1f"|format(r.accuracy) }}</td></tr>{% endfor %}</tbody>
       </table></div>
     </details>
@@ -27,7 +27,7 @@
 {{ score_chart }}
 <details><summary class="small muted">Table</summary>
   <div class="scroll-x"><table class="list">
-    <thead><tr><th>Month</th><th class="num">Games</th><th class="num">Accuracy {{ info("Average move accuracy (lichess's formula). 100 means every move kept the engine's evaluation") }}</th><th class="num">Mistakes / game {{ info("Mistakes and blunders per analyzed game, plus inaccuracies with “count inaccuracies” on") }}</th><th class="num">W / D / L {{ info("Games won / drawn / lost") }}</th></tr></thead>
+    <thead><tr><th>Month</th><th class="num">Games</th><th class="num">Accuracy {{ info("Average move accuracy (lichess's formula). 100 means every move kept the engine's evaluation") }}</th><th class="num">Mistakes / game {{ info("Mistakes and blunders per analyzed game, plus inaccuracies with “include inaccuracies” on") }}</th><th class="num">W / D / L {{ info("Games won / drawn / lost") }}</th></tr></thead>
     <tbody>{% for t in trend %}<tr><td>{{ t.month }}</td><td class="num">{{ t.games }}</td><td class="num">{{ "%.1f"|format(t.accuracy) }}</td><td class="num">{{ "%.2f"|format(t.bad_per_game) }}</td><td class="num">{{ t.won }} / {{ t.drawn }} / {{ t.lost }}</td></tr>{% endfor %}</tbody>
   </table></div>
 </details>

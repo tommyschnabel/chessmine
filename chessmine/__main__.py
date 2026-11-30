@@ -42,7 +42,7 @@ def main(argv: list[str] | None = None) -> int:
     p_rep.add_argument("--time-class", choices=["bullet", "blitz", "rapid", "classical", "daily"])
     p_rep.add_argument("--color", choices=["white", "black"])
     p_rep.add_argument("--days", type=int, help="only games from the last N days")
-    p_rep.add_argument("--inaccuracies", action="store_true", help="count inaccuracies too")
+    p_rep.add_argument("--inaccuracies", action="store_true", help="include inaccuracies")
     p_rep.add_argument("--top", type=int, default=15)
 
     p_web = sub.add_parser("web", help="run the web UI")

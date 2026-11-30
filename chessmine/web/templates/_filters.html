@@ -39,7 +39,7 @@
   </label>
   {% endif %}
   <label class="check"><input type="checkbox" name="rated" value="1" {% if f.rated %}checked{% endif %}> rated only</label>
-  <label class="check"><input type="checkbox" name="inacc" value="1" {% if "inaccuracy" in f.classes %}checked{% endif %}> count inaccuracies</label>
+  <label class="check"><input type="checkbox" name="inacc" value="1" {% if "inaccuracy" in f.classes %}checked{% endif %}> include inaccuracies</label>
   <noscript><button type="submit">Apply</button></noscript>
 </form>
 <script>

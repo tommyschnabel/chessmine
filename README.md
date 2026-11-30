@@ -104,7 +104,7 @@ vendored in `chessmine/openings/`), by position, so transpositions get the
 right name.
 
 The pages, all filterable by account, time control, color, time period,
-rated and whether inaccuracies count:
+rated and whether to include inaccuracies:
 
 - **Overview** (`/`): accuracy, mistakes per game and score, monthly trends,
   your top repeated blunders, the openings you come out of worst, and
