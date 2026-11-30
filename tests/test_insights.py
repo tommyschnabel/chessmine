@@ -118,6 +118,8 @@ def test_repeats_find_same_move_in_same_position(mined):
     assert (r["move_san"], r["games"], r["reached"], r["kind"]) == ("Qh5", 2, 4, "blunder")
     assert r["best_san"] and r["avg_loss"] > 30
     assert (r["won"], r["played"]) == (2, 2)  # fixture games are all wins
+    # Named from the book up to this position, not the game's deeper line.
+    assert r["opening"] and r["opening"].startswith("King's Pawn Game")
     mined.execute("UPDATE games SET result = 'loss' WHERE site_game_id = 'g1'")
     r = insights.repeats(mined, f)[0]
     assert (r["won"], r["played"]) == (1, 2)
@@ -199,3 +201,16 @@ def test_filters_inaccuracies_and_rated(mined):
     assert insights.summary(mined, insights.Filter(accounts=(999,)))["games"] == 0
     assert insights.summary(mined, insights.Filter(time_class="bullet"))["games"] == 0
     assert insights.summary(mined, insights.Filter(days=1))["games"] == 0  # played in 1970
+
+
+def test_name_positions_stops_at_the_position(mined):
+    # g1's opening is named after later moves; a position before them gets
+    # the shorter line it was in at the time.
+    g = mined.execute("SELECT book_name, book_ply FROM games WHERE site_game_id = 'g1'").fetchone()
+    early = mined.execute("SELECT m.fen_key FROM moves m JOIN games g ON g.id = m.game_id"
+                          " WHERE g.site_game_id = 'g1' AND m.ply < ? ORDER BY m.ply DESC LIMIT 1",
+                          (g["book_ply"],)).fetchone()
+    rows = [{"fen_key": early["fen_key"]}, {"fen_key": "no such position"}]
+    openings.name_positions(mined, rows)
+    assert rows[0]["opening"] and rows[0]["opening"] != g["book_name"]
+    assert rows[1]["opening"] is None

@@ -68,16 +68,42 @@ def identify(moves: list[chess.Move]) -> Opening | None:
     return found
 
 
-def identify_pgn(pgn: str) -> Opening | None:
+def identify_pgn(pgn: str, max_ply: int = MAX_PLY) -> Opening | None:
+    """The opening of a game, or of its position after max_ply plies."""
     game = chess.pgn.read_game(io.StringIO(pgn))
     if game is None:
         return None
     moves = []
     for move in game.mainline_moves():
-        moves.append(move)
-        if len(moves) >= MAX_PLY:
+        if len(moves) >= min(max_ply, MAX_PLY):
             break
+        moves.append(move)
     return identify(moves)
+
+
+def name_positions(conn: sqlite3.Connection, rows: list[dict]) -> None:
+    """Set rows' 'opening' to the opening their position (fen_key) is in.
+
+    That's the last named book position on the way there, in one game
+    that reached it (transpositions can differ; any one is fine).
+    """
+    for r in rows:
+        g = conn.execute(
+            "SELECT m.ply, g.pgn, g.book_name, g.book_ply FROM moves m"
+            " JOIN games g ON g.id = m.game_id WHERE m.fen_key = ? LIMIT 1",
+            (r["fen_key"],),
+        ).fetchone()
+        if g is None:
+            r["opening"] = None
+        elif g["book_ply"] is not None and g["book_ply"] <= g["ply"]:
+            r["opening"] = g["book_name"]  # the game left the book before here
+        else:
+            try:
+                o = identify_pgn(g["pgn"], max_ply=g["ply"])
+            except Exception:  # a broken PGN shouldn't break the page
+                log.exception("couldn't name the opening of position %s", r["fen_key"])
+                o = None
+            r["opening"] = o.name if o else None
 
 
 def label_games(conn: sqlite3.Connection, batch: int = 500) -> int:

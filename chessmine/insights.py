@@ -12,6 +12,7 @@ import time
 from dataclasses import dataclass, field, replace
 
 from . import analysis
+from .openings import name_positions
 
 DAY = 86400
 BAD = ("mistake", "blunder")
@@ -180,6 +181,7 @@ def repeats(
         """,
         [*args, *bad_args, min_games, *bad_args, min_games, limit],
     )
+    name_positions(conn, rows)
     for r in rows:
         r["kind"] = (
             "repertoire"
@@ -193,10 +195,11 @@ def trouble_spots(
     conn: sqlite3.Connection, f: Filter, *, min_games: int = 2, limit: int = 100
 ) -> list[dict]:
     """Positions you went wrong in, in min_games+ games, whatever the move.
-    'reached' is every game that got here, 'won' how many of those you won."""
+    'reached' is every game that got here, 'won' how many of those you won.
+    'opening' names the opening the position is in."""
     where, args = f.analyzed_where()
     bad, bad_args = f.bad_where()
-    return _rows(
+    rows = _rows(
         conn,
         f"""
         WITH scope AS (SELECT g.id, g.result {ANALYZED} WHERE {where})
@@ -221,6 +224,8 @@ def trouble_spots(
         """,
         [*args, *bad_args, min_games, limit],
     )
+    name_positions(conn, rows)
+    return rows
 
 
 def position(conn: sqlite3.Connection, f: Filter, fen_key: str) -> dict:
