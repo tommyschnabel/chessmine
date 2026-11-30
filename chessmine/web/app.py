@@ -6,6 +6,7 @@ success or the full page with the error.
 
 from __future__ import annotations
 
+import hashlib
 import re
 import sqlite3
 import time
@@ -68,6 +69,14 @@ def info_button(text: str) -> Markup:
     return Markup(f'<button type="button" class="info" aria-label="{t}" data-tip="{t}">i</button>')
 
 
+def static_url(name: str, _cache: dict[str, str] = {}) -> str:
+    """/static/<name>?v=<content hash>, so browsers refetch a file once it changes."""
+    if name not in _cache:
+        digest = hashlib.sha256((HERE / "static" / name).read_bytes()).hexdigest()[:10]
+        _cache[name] = f"/static/{name}?v={digest}"
+    return _cache[name]
+
+
 def create_app(
     cfg: config.Config | None = None,
     *,
@@ -89,6 +98,7 @@ def create_app(
     templates.env.filters["who"] = jobs.who
     templates.env.globals.update(
         info=info_button,
+        static=static_url,
         site_names=SITE_NAMES, profile_urls=PROFILE_URLS,
         auth_enabled=cfg.auth_header is not None, anon_adds_per_hour=cfg.anon_adds_per_hour,
     )
