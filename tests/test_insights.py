@@ -122,6 +122,13 @@ def test_repeats_find_same_move_in_same_position(mined):
     r = insights.repeats(mined, f)[0]
     assert (r["won"], r["played"]) == (1, 2)
     mined.execute("UPDATE games SET result = 'win' WHERE site_game_id = 'g1'")
+    # Detected: the second game (by date) it was a mistake in.
+    old = dict(mined.execute("SELECT site_game_id, played_at FROM games WHERE site_game_id IN ('g1', 'g2')").fetchall())
+    mined.execute("UPDATE games SET played_at = 3000 WHERE site_game_id = 'g1'")
+    mined.execute("UPDATE games SET played_at = 1000 WHERE site_game_id = 'g2'")
+    assert insights.repeats(mined, f)[0]["detected"] == 3000
+    for gid, ts in old.items():
+        mined.execute("UPDATE games SET played_at = ? WHERE site_game_id = ?", (ts, gid))
     # Every account together: the other account's game counts too.
     assert insights.repeats(mined, insights.Filter())[0]["games"] == 3
     assert insights.repeats(mined, f, min_games=3) == []

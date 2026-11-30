@@ -133,7 +133,9 @@ def repeats(
     Ranked by total win% thrown away. 'games' counts games where the move
     was judged a mistake; 'played' is every game where you played it here
     and 'won' how many of those you won. 'reached' is how many of your
-    games got to the position at all. kind is 'repertoire' for cheap early
+    games got to the position at all. 'detected' is when the move became a
+    repeat: the played_at of the min_games-th game it was a mistake in.
+    kind is 'repertoire' for cheap early
     repeats (an opening choice) and 'blunder' otherwise.
     """
     where, args = f.analyzed_where()
@@ -141,7 +143,7 @@ def repeats(
     rows = _rows(
         conn,
         f"""
-        WITH scope AS (SELECT g.id, g.result {ANALYZED} WHERE {where}),
+        WITH scope AS (SELECT g.id, g.result, g.played_at {ANALYZED} WHERE {where}),
         bad AS (
             SELECT m.fen_key, m.move_uci,
                    MAX(m.move_san) AS move_san,
@@ -163,6 +165,10 @@ def repeats(
                (SELECT COUNT(DISTINCT m2.game_id) FROM moves m2 JOIN scope s2 ON s2.id = m2.game_id
                  WHERE m2.fen_key = b.fen_key AND m2.move_uci = b.move_uci
                    AND s2.result = 'win') AS won,
+               (SELECT s4.played_at FROM scope s4 WHERE s4.id IN (
+                   SELECT m4.game_id FROM moves m4 WHERE m4.fen_key = b.fen_key
+                     AND m4.move_uci = b.move_uci AND {bad.replace('m.', 'm4.')})
+                 ORDER BY s4.played_at LIMIT 1 OFFSET ? - 1) AS detected,
                (SELECT m3.best_san FROM moves m3 WHERE m3.fen_key = b.fen_key
                  AND m3.move_uci = b.move_uci AND m3.best_san IS NOT NULL LIMIT 1) AS best_san,
                (SELECT m3.best_uci FROM moves m3 WHERE m3.fen_key = b.fen_key
@@ -171,7 +177,7 @@ def repeats(
         ORDER BY b.total_loss DESC
         LIMIT ?
         """,
-        [*args, *bad_args, min_games, limit],
+        [*args, *bad_args, min_games, *bad_args, min_games, limit],
     )
     for r in rows:
         r["kind"] = (
