@@ -237,6 +237,18 @@ docker build -t chessmine .
 docker run -d -p 8000:8000 -v chessmine-data:/data chessmine
 ```
 
+## AI disclosure
+
+chessmine was written with Claude Code, Anthropic's AI coding assistant.
+Every commit was made with it and is marked `Co-Authored-By: Claude`.
+A human directed the work, chose what to build, and reviewed and tested
+the results, but most of the code, tests and documentation were written by
+the AI.
+
+The app itself uses no AI. Every judgment about a move comes from
+Stockfish, using the same thresholds lichess uses, and the insights
+are plain SQL over those judgments.
+
 ## License
 
 Copyright (C) 2026 Tommy Schnabel-Jones. Licensed under the
