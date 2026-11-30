@@ -4,7 +4,7 @@
   <tbody>
   {% for r in rows %}
     <tr class="clickable" onclick="location='{{ url('/position', fen=r.fen_key, move=r.move_uci) }}'">
-      <td><a href="{{ url('/position', fen=r.fen_key, move=r.move_uci) }}"><span class="muted">{{ r.ply|move_no }}</span> <strong>{{ r.move_san }}</strong></a></td>
+      <td class="move"><a href="{{ url('/position', fen=r.fen_key, move=r.move_uci) }}"><span class="muted">{{ r.ply|move_no }}</span> <strong>{{ r.move_san }}</strong></a></td>
       <td class="good">{{ r.best_san or "?" }}</td>
       <td class="num">{{ r.won }} / {{ r.played }}</td>
       <td class="opening">{{ r.opening or "–" }}</td>
