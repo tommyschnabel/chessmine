@@ -170,7 +170,7 @@ def run_report(cfg: config.Config, conn, args) -> int:
         print(f"named the opening of {labeled} games")
     analysis.reclassify(conn, analysis.analysis_key(cfg.analysis_depth))
     f = insights.Filter(
-        account=None if args.account is None else account_arg(conn, args.account),
+        accounts=() if args.account is None else (account_arg(conn, args.account),),
         time_class=args.time_class, color=args.color, days=args.days,
         decisive=args.decisive,
         classes=insights.ALL_BAD if args.inaccuracies else insights.BAD,

@@ -46,7 +46,17 @@ def test_overview(client):
     r = client.get("/?color=black&tc=blitz")
     assert "No analyzed games match" in r.text
     assert 'href="/repeats?tc=blitz&amp;color=black"' in r.text
-    assert 'name="account"' in r.text  # two accounts: account picker shown
+    assert 'name="account"' in r.text  # two accounts: account checkboxes shown
+
+
+def test_account_checkboxes(client):
+    r = client.get("/?account=2")  # only the account with no games
+    assert "No analyzed games match" in r.text
+    assert 'type="checkbox" name="account" value="2" checked' in r.text
+    r = client.get("/?account=1&account=2&color=white")
+    assert "games analyzed" in r.text
+    assert 'href="/repeats?account=1&amp;account=2&amp;color=white"' in r.text
+    assert client.get("/?account=x").status_code == 200  # junk means every account
 
 
 def test_repeats_tabs(client):

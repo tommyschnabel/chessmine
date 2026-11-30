@@ -111,7 +111,7 @@ def mined(conn):
 
 
 def test_repeats_find_same_move_in_same_position(mined):
-    f = insights.Filter(account=1)
+    f = insights.Filter(accounts=(1,))
     rows = insights.repeats(mined, f)
     assert len(rows) == 1
     r = rows[0]
@@ -128,18 +128,18 @@ def test_repeats_find_same_move_in_same_position(mined):
 
 
 def test_trouble_spots_group_different_wrong_moves(mined):
-    rows = insights.trouble_spots(mined, insights.Filter(account=1))
+    rows = insights.trouble_spots(mined, insights.Filter(accounts=(1,)))
     assert len(rows) == 1
     # The material-only fake engine also dislikes 3. Nc3 (it leaves e4 hanging).
     assert set(rows[0]["moves_played"].split(",")) == {"Qh5", "Qxf6", "Nc3"}
     assert (rows[0]["games"], rows[0]["reached"], rows[0]["won"]) == (4, 4, 4)
     mined.execute("UPDATE games SET result = 'draw' WHERE site_game_id IN ('g3', 'g4')")
-    assert insights.trouble_spots(mined, insights.Filter(account=1))[0]["won"] == 2
+    assert insights.trouble_spots(mined, insights.Filter(accounts=(1,)))[0]["won"] == 2
 
 
 def test_position_detail(mined):
-    key = insights.repeats(mined, insights.Filter(account=1))[0]["fen_key"]
-    p = insights.position(mined, insights.Filter(account=1), key)
+    key = insights.repeats(mined, insights.Filter(accounts=(1,)))[0]["fen_key"]
+    p = insights.position(mined, insights.Filter(accounts=(1,)), key)
     assert {m["move_san"]: m["games"] for m in p["moves"]} == {"Qh5": 2, "Qxf6": 1, "Nc3": 1}
     assert len(p["games"]) == 4
     qh5 = next(m for m in p["moves"] if m["move_san"] == "Qh5")
@@ -150,13 +150,13 @@ def test_position_detail(mined):
     # not the alphabetically last one ("mistake" > "blunder").
     mined.execute("UPDATE moves SET class = 'mistake' WHERE rowid = (SELECT MIN(rowid) "
                   "FROM moves WHERE fen_key = ? AND move_san = 'Qh5')", (key,))
-    p = insights.position(mined, insights.Filter(account=1), key)
+    p = insights.position(mined, insights.Filter(accounts=(1,)), key)
     classes = {m["move_san"]: m["class"] for m in p["moves"]}
     assert classes["Qh5"] == "blunder"
 
 
 def test_openings_and_breakdown(mined):
-    f = insights.Filter(account=1)
+    f = insights.Filter(accounts=(1,))
     rows = insights.openings(mined, f, min_games=1)
     assert [(r["line"], r["color"], r["games"]) for r in rows] == [("King's Pawn Game", "white", 4)]
     assert rows[0]["analyzed"] == 4 and rows[0]["bad_per_game"] > 0
@@ -168,11 +168,11 @@ def test_openings_and_breakdown(mined):
     assert phases["opening"]["bad"] == 4
     pieces = {r["bucket"]: r for r in insights.breakdown(mined, f, "piece")}
     assert pieces["P"]["bad"] == 0 and pieces["P"]["bad_per_100"] == 0  # not NULL
-    assert insights.breakdown(mined, insights.Filter(account=1, color="black"), "phase") == []
+    assert insights.breakdown(mined, insights.Filter(accounts=(1,), color="black"), "phase") == []
 
 
 def test_summary_trend_and_game(mined):
-    f = insights.Filter(account=1)
+    f = insights.Filter(accounts=(1,))
     s = insights.summary(mined, f)
     assert s["games"] == 4 and s["bad_per_game"] == pytest.approx(1.0)
     assert sum(r["games"] for r in insights.trend(mined, f)) == 4
@@ -184,5 +184,7 @@ def test_summary_trend_and_game(mined):
 
 def test_filters_inaccuracies_and_rated(mined):
     assert insights.summary(mined, insights.Filter(rated=True))["games"] == 5
+    assert insights.summary(mined, insights.Filter(accounts=(1, 999)))["games"] == 4
+    assert insights.summary(mined, insights.Filter(accounts=(999,)))["games"] == 0
     assert insights.summary(mined, insights.Filter(time_class="bullet"))["games"] == 0
     assert insights.summary(mined, insights.Filter(days=1))["games"] == 0  # played in 1970

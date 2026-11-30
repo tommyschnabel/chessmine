@@ -37,10 +37,15 @@ def pct(v: float | None) -> str:
 
 def parse_filter(request: Request, eval_key: str) -> tuple[insights.Filter, dict[str, str]]:
     q = request.query_params
-    params = {k: q[k] for k in FILTER_KEYS if q.get(k)}
+    params: dict[str, str | list[str]] = {k: q[k] for k in FILTER_KEYS if q.get(k)}
+    accounts = sorted({int(v) for v in q.getlist("account") if v.isdigit()})
+    if accounts:
+        params["account"] = [str(a) for a in accounts]
+    else:
+        params.pop("account", None)
     days = params.get("days", "")
     f = insights.Filter(
-        account=int(params["account"]) if params.get("account", "").isdigit() else None,
+        accounts=tuple(accounts),
         time_class=params.get("tc") if params.get("tc") in TIME_CLASSES else None,
         color=params.get("color") if params.get("color") in ("white", "black") else None,
         days=int(days) if days.isdigit() and int(days) > 0 else None,
@@ -73,7 +78,7 @@ def add_pages(
         def url(path: str, **extra) -> str:
             merged = {**params, **{k: v for k, v in extra.items() if v is not None}}
             merged = {k: v for k, v in merged.items() if v != ""}
-            return path + ("?" + urlencode(merged) if merged else "")
+            return path + ("?" + urlencode(merged, doseq=True) if merged else "")
 
         base = {"f": f, "params": params, "accounts": accounts, "url": url}
         return templates.TemplateResponse(request, name, base | ctx)

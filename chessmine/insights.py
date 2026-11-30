@@ -24,7 +24,7 @@ REPERTOIRE_MAX_PLY = 16
 
 @dataclass(frozen=True)
 class Filter:
-    account: int | None = None  # accounts.id
+    accounts: tuple[int, ...] = ()  # accounts.id; empty means every account
     time_class: str | None = None
     color: str | None = None  # white | black
     days: int | None = None  # only games from the last N days
@@ -37,8 +37,10 @@ class Filter:
     def games_where(self, now: float | None = None) -> tuple[str, list]:
         """WHERE clause over games g JOIN accounts a."""
         clauses, args = ["1"], []
+        if self.accounts:
+            clauses.append(f"a.id IN ({','.join('?' * len(self.accounts))})")
+            args.extend(self.accounts)
         for column, value in (
-            ("a.id", self.account),
             ("g.time_class", self.time_class), ("g.color", self.color),
             ("g.book_family", self.opening),
         ):

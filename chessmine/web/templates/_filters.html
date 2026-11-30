@@ -1,12 +1,12 @@
 <form class="filters" method="get" onchange="this.requestSubmit()">
   {% for k, v in (extra_hidden or {}).items() %}<input type="hidden" name="{{ k }}" value="{{ v }}">{% endfor %}
   {% if accounts|length > 1 %}
-  <label>Account
-    <select name="account">
-      <option value="">all</option>
-      {% for a in accounts %}<option value="{{ a.id }}" {% if f.account == a.id %}selected{% endif %}>{{ a.username }} ({{ site_names[a.site] }})</option>{% endfor %}
-    </select>
-  </label>
+  <div class="group" title="None checked means every account">
+    <span>Accounts</span>
+    <div class="checks">
+      {% for a in accounts %}<label class="check"><input type="checkbox" name="account" value="{{ a.id }}" {% if a.id in f.accounts %}checked{% endif %}> {{ a.username }} <span class="muted small">{{ site_names[a.site] }}</span></label>{% endfor %}
+    </div>
+  </div>
   {% endif %}
   <label>Time control
     <select name="tc">

@@ -47,6 +47,8 @@ progress { width: 100%; height: .8rem; margin-top: .6rem; accent-color: var(--ac
 .filters { display: flex; flex-wrap: wrap; gap: .6rem 1rem; align-items: end; margin: 0 0 1.2rem; padding: .6rem .8rem; background: var(--panel); border: 1px solid var(--line); border-radius: 6px; }
 .filters label { display: flex; flex-direction: column; gap: .15rem; font-size: .8rem; color: var(--muted); }
 .filters label.check { flex-direction: row; align-items: center; gap: .3rem; color: var(--fg); }
+.filters .group { display: flex; flex-direction: column; gap: .15rem; font-size: .8rem; color: var(--muted); }
+.filters .checks { display: flex; flex-wrap: wrap; gap: .2rem .8rem; min-height: 1.9rem; align-items: center; }
 .tiles { display: grid; grid-template-columns: repeat(auto-fit, minmax(140px, 1fr)); gap: .8rem; margin-bottom: 1rem; }
 .tile { background: var(--panel); border: 1px solid var(--line); border-radius: 6px; padding: .7rem .9rem; }
 .tile .big { font-size: 1.6rem; font-weight: 650; font-variant-numeric: tabular-nums; }
@@ -113,6 +115,7 @@ svg.chart .cursor { stroke: var(--fg); stroke-width: 1; opacity: .5; }
   .sm-only { display: block; }
   .filters { gap: .5rem .7rem; padding: .5rem .6rem; }
   .filters label:not(.check) { flex: 1 1 calc(50% - .7rem); }
+  .filters .group { flex: 1 1 100%; }
   .filters select { width: 100%; }
   .tiles { grid-template-columns: repeat(2, 1fr); gap: .5rem; }
   .tile { padding: .5rem .7rem; }
