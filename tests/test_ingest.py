@@ -115,6 +115,22 @@ def test_sync_selected_account_ids():
     report = ingest.sync_all(conn, session, cfg, account_ids=[carol], on_account=labels.append)
     assert report.added == {"lichess:Carol": 1}
     assert labels == ["lichess:Carol"]
+    assert ingest.PROGRESS.active == 0 and ingest.PROGRESS.account is None  # reset after
+
+
+def test_sync_reports_progress_while_running():
+    cfg, conn = setup({"CHESS_ACCOUNTS": "lichess:Carol,lichess:rival"})
+    seen = []
+
+    class Watching(FakeSession):
+        def get(self, url, **kw):
+            p = ingest.PROGRESS
+            seen.append((p.active, p.account, p.index, p.total))
+            return super().get(url, **kw)
+
+    session = Watching({LI_URL: FakeResponse(lines=[lichess_game()])})
+    ingest.sync_all(conn, session, cfg)
+    assert (1, "lichess:Carol", 1, 2) in seen and (1, "lichess:rival", 2, 2) in seen
 
 
 def test_backfill_lichess_judgments_only_fills_missing():

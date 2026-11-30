@@ -1,0 +1,7 @@
+{# Top-bar sync indicator: a spinner while a sync runs; its tooltip shows progress.
+   Polls fast while syncing, slowly otherwise (the worker's hourly sync starts on its own). #}
+{% set s = sync_status() %}
+<span id="sync-indicator" hx-get="/sync/indicator" hx-swap="outerHTML"
+      hx-trigger="every {{ '2s' if s else '30s' }}, syncStarted from:body, accountsChanged from:body">
+  {% if s %}<button type="button" id="sync-icon" class="sync-icon" aria-label="{{ s.text }}" data-tip="{{ s.text }}"><span class="spinner" aria-hidden="true"></span></button>{% endif %}
+</span>

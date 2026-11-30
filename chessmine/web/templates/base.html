@@ -22,6 +22,7 @@
       <a href="/patterns{{ q }}">Patterns</a>
     </nav>
     <nav class="admin">
+      {% include "_sync_indicator.html" %}
       {% if request.state.authed %}<a href="/analysis">Analysis</a>{% endif %}
       <a href="/accounts">Accounts</a>
       <a href="/accounts" data-open="add-account">Add account</a>

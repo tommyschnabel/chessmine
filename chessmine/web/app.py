@@ -96,8 +96,27 @@ def create_app(
     templates.env.filters["ago"] = ago
     templates.env.filters["duration"] = duration
     templates.env.filters["who"] = jobs.who
+    def sync_status() -> dict | None:
+        """None when no sync is running, else the progress text for the UI."""
+        p = ingest.PROGRESS
+        if not (p.active or runner.running):
+            return None
+        lines = []
+        if p.account:
+            site, _, user = p.account.partition(":")
+            line = f"Syncing {user} on {SITE_NAMES.get(site, site)}"
+            if p.total > 1:
+                line += f" (account {p.index} of {p.total})"
+            lines.append(line)
+            lines.append(", ".join(filter(None, [p.detail, f"{p.new_games:,} new games"])))
+        else:
+            lines.append("Syncing…")
+        if runner.queued:
+            lines.append(f"{runner.queued} more queued")
+        return {"text": "\n".join(lines)}
+
     templates.env.globals.update(
-        info=info_button,
+        info=info_button, sync_status=sync_status,
         static=static_url,
         site_names=SITE_NAMES, profile_urls=PROFILE_URLS,
         auth_enabled=cfg.auth_header is not None, anon_adds_per_hour=cfg.anon_adds_per_hour,
@@ -264,7 +283,13 @@ def create_app(
         runner.start([account_id] if account_id is not None else None)
         if not is_htmx(request):
             return RedirectResponse("/accounts", status_code=303)
-        return templates.TemplateResponse(request, "_sync.html", {"runner": runner})
+        response = templates.TemplateResponse(request, "_sync.html", {"runner": runner})
+        response.headers["HX-Trigger"] = "syncStarted"  # the top-bar indicator picks it up
+        return response
+
+    @app.get("/sync/indicator", response_class=HTMLResponse)
+    def sync_indicator(request: Request):
+        return templates.TemplateResponse(request, "_sync_indicator.html", {})
 
     @app.get("/sync/status", response_class=HTMLResponse)
     def sync_status(request: Request):

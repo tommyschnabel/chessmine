@@ -3,7 +3,7 @@ import re
 import pytest
 from fastapi.testclient import TestClient
 
-from chessmine import db, jobs
+from chessmine import db, ingest, jobs
 from chessmine.config import load
 from chessmine.sources import chesscom, lichess
 from chessmine.web.app import ago, create_app
@@ -421,3 +421,28 @@ def test_favicon(env):
                  "/static/apple-touch-icon.png", "/favicon.ico"):
         assert client.get(path).status_code == 200, path
     assert client.get("/favicon.ico").headers["content-type"] == "image/png"
+
+
+def test_sync_indicator_shows_progress(env, monkeypatch):
+    client, conn, session, runner, run_spawned = env
+    idle = client.get("/sync/indicator").text
+    assert "sync-icon" not in idle and 'every 30s' in idle
+
+    r = client.post("/sync", headers=HX)
+    assert r.headers["HX-Trigger"] == "syncStarted"
+    busy = client.get("/sync/indicator").text
+    assert 'id="sync-icon"' in busy and "every 2s" in busy and "Syncing…" in busy
+
+    # Mid-sync, as sync_all reports it.
+    monkeypatch.setattr(ingest, "PROGRESS", ingest.Progress(
+        active=1, account="lichess:AliceChess", index=2, total=3,
+        detail="1,200 games read", new_games=15))
+    busy = client.get("/sync/indicator").text
+    assert ("Syncing AliceChess on lichess (account 2 of 3)\n1,200 games read, 15 new games"
+            in busy)
+    assert "Syncing AliceChess on lichess (account 2 of 3) · 1,200 games read" in client.get("/accounts").text
+    assert 'id="sync-icon"' in client.get("/").text  # every page's top bar
+
+    monkeypatch.setattr(ingest, "PROGRESS", ingest.Progress())
+    run_spawned()
+    assert "sync-icon" not in client.get("/sync/indicator").text

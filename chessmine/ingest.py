@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import logging
 import sqlite3
+import threading
 from collections.abc import Callable
 from dataclasses import dataclass, field
 
@@ -20,6 +21,25 @@ log = logging.getLogger(__name__)
 # days back catches most of those; inserts dedupe the overlap.
 LICHESS_LOOKBACK_MS = 3 * 24 * 3600 * 1000
 COMMIT_EVERY = 200
+
+
+@dataclass
+class Progress:
+    """What sync_all is doing right now, for the web UI's sync indicator.
+
+    One per process: the web UI's syncs and the worker's hourly one run in
+    the same process under `serve`, and both should show.
+    """
+    active: int = 0  # sync_all calls running
+    account: str | None = None  # site:username being synced
+    index: int = 0  # 1-based, of total
+    total: int = 0
+    detail: str = ""  # e.g. "1,200 games read" or "2024-05 (12 of 40 months)"
+    new_games: int = 0  # for the current account, so far
+    lock: threading.Lock = field(default_factory=threading.Lock, repr=False)
+
+
+PROGRESS = Progress()
 
 
 def seed_accounts(conn: sqlite3.Connection, cfg: Config) -> None:
@@ -44,10 +64,12 @@ def sync_lichess(conn, session, cfg: Config, account: sqlite3.Row, **get_kwargs)
         game = lichess.parse_game(raw, account["username"])
         if game and db.insert_game(conn, account["id"], game):
             added += 1
+            PROGRESS.new_games = added
             # Commit before reading on: the stream can stall for longer than
             # other writers will wait for the lock (an unthrottled export is
             # about 20 games a second, and lichess may pause it).
             conn.commit()
+        PROGRESS.detail = f"{n:,} games read"
         created = raw.get("createdAt")
         if created is not None and (newest is None or created > newest):
             newest = created
@@ -68,17 +90,18 @@ def sync_chesscom(conn, session, cfg: Config, account: sqlite3.Row, **get_kwargs
         chesscom.fetch_archive_urls(session, account["username"], **get_kwargs),
         key=chesscom.archive_month,
     )
+    # The cursor month is re-fetched: it may have been the current,
+    # still-growing month last time.
+    todo = [u for u in archives if not cursor or chesscom.archive_month(u) >= cursor]
     added = 0
-    for url in archives:
+    for i, url in enumerate(todo, start=1):
         month = chesscom.archive_month(url)
-        # The cursor month is re-fetched: it may have been the current,
-        # still-growing month last time.
-        if cursor and month < cursor:
-            continue
+        PROGRESS.detail = f"{month} ({i} of {len(todo)} months)"
         for raw in chesscom.fetch_month(session, url, **get_kwargs):
             game = chesscom.parse_game(raw, account["username"])
             if game and db.insert_game(conn, account["id"], game):
                 added += 1
+                PROGRESS.new_games = added
         db.set_cursor(conn, account["id"], month)
         conn.commit()
     return added
@@ -140,8 +163,24 @@ def sync_all(
         query += f" WHERE id IN ({','.join('?' * len(account_ids))})"
         args.extend(account_ids)
     report = Report()
-    for account in conn.execute(query + " ORDER BY id", args).fetchall():
+    accounts = conn.execute(query + " ORDER BY id", args).fetchall()
+    with PROGRESS.lock:
+        PROGRESS.active += 1
+    try:
+        _sync_accounts(conn, session, cfg, accounts, report, on_account, **get_kwargs)
+    finally:
+        with PROGRESS.lock:
+            PROGRESS.active -= 1
+            if not PROGRESS.active:
+                PROGRESS.account, PROGRESS.detail = None, ""
+    return report
+
+
+def _sync_accounts(conn, session, cfg, accounts, report, on_account, **get_kwargs) -> None:
+    for index, account in enumerate(accounts, start=1):
         label = f"{account['site']}:{account['username']}"
+        PROGRESS.account, PROGRESS.index, PROGRESS.total = label, index, len(accounts)
+        PROGRESS.detail, PROGRESS.new_games = "", 0
         if on_account:
             on_account(label)
         try:
@@ -157,4 +196,3 @@ def sync_all(
         conn.commit()
         log.info("%s: %d new games", label, added)
         report.added[label] = added
-    return report

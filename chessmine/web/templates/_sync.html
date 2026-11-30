@@ -2,8 +2,7 @@
      {% if runner.running %}hx-get="/sync/status" hx-trigger="every 2s" hx-swap="outerHTML"{% endif %}>
   {% if runner.running %}
     <span class="spinner" aria-hidden="true"></span>
-    Syncing{% if runner.current %} {{ runner.current }}{% endif %}…
-    {% if runner.queued %}<span class="muted">({{ runner.queued }} more queued)</span>{% endif %}
+    {% set s = sync_status() %}{{ s.text.replace("\n", " · ") if s else "Syncing…" }}
   {% else %}
     {% set report = runner.last_report %}
     {% if report %}

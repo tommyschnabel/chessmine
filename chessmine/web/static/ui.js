@@ -1,4 +1,5 @@
-// Info tooltips: hover, focus or tap a button.info to read its data-tip.
+// Tooltips: hover, focus or tap anything with a data-tip (the column (i)
+// buttons, the sync indicator) to read it.
 // One fixed-position tooltip, so tables that scroll sideways don't clip it.
 const tip = document.createElement("div");
 tip.className = "tip";
@@ -19,7 +20,7 @@ function showTip(el) {
   tip.style.top = `${top}px`;
 }
 function hideTip() { shown = null; tip.hidden = true; }
-const infoOf = e => e.target instanceof Element ? e.target.closest(".info") : null;
+const infoOf = e => e.target instanceof Element ? e.target.closest("[data-tip]") : null;
 
 document.addEventListener("mouseover", e => { const el = infoOf(e); if (el) showTip(el); });
 document.addEventListener("mouseout", e => { const el = infoOf(e); if (el && document.activeElement !== el) hideTip(); });
@@ -30,6 +31,13 @@ document.addEventListener("click", e => {
   if (el) { e.preventDefault(); showTip(el); } else if (shown) hideTip();
 });
 addEventListener("scroll", hideTip, true);
+// HTMX swaps the sync indicator every few seconds: keep its tooltip open, with
+// the new text, if it was showing.
+document.addEventListener("htmx:afterSettle", () => {
+  if (!shown || shown.isConnected) return;
+  const again = shown.id && document.getElementById(shown.id);
+  again ? showTip(again) : hideTip();
+});
 addEventListener("resize", hideTip);
 
 // Modals: a link with data-open="<dialog id>" opens that dialog.
