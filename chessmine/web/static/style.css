@@ -29,6 +29,8 @@ button { cursor: pointer; }
 button:hover { border-color: var(--accent); }
 button[disabled] { opacity: .5; cursor: progress; }
 button.danger:hover { border-color: var(--bad); color: var(--bad); }
+footer { padding: 1.5rem; text-align: center; border-top: 1px solid var(--line); }
+footer a { color: inherit; }
 button.primary { background: var(--accent); border-color: var(--accent); color: #fff; }
 button.primary:hover { filter: brightness(1.1); }
 .info { padding: 0 .1em; margin-left: .1em; border: 0; background: none; color: var(--muted);

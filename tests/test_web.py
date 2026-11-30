@@ -51,6 +51,7 @@ def test_accounts_page_lists_env_account(env):
     page = client.get("/accounts")
     assert page.status_code == 200
     assert 'data-open="add-account"' in page.text and '<dialog id="add-account"' in page.text
+    assert 'href="https://github.com/tommyschnabel/chessmine"' in page.text  # source link
     css = re.search(r'href="(/static/style\.css\?v=[0-9a-f]{10})"', page.text)
     assert css and client.get(css[1]).status_code == 200  # versioned, so caches refetch
     assert "envuser" in page.text and ">env<" in page.text
