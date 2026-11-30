@@ -66,7 +66,7 @@ def duration(secs: float | None) -> str:
 def info_button(text: str) -> Markup:
     """An (i) button for a table header; ui.js shows text as a tooltip."""
     t = escape(text)
-    return Markup(f'<button type="button" class="info" aria-label="{t}" data-tip="{t}">i</button>')
+    return Markup(f'<button type="button" class="info" aria-label="{t}" data-tip="{t}">\u24d8</button>')
 
 
 def static_url(name: str, _cache: dict[str, str] = {}) -> str:

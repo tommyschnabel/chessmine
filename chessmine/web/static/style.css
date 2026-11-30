@@ -31,9 +31,8 @@ button[disabled] { opacity: .5; cursor: progress; }
 button.danger:hover { border-color: var(--bad); color: var(--bad); }
 button.primary { background: var(--accent); border-color: var(--accent); color: #fff; }
 button.primary:hover { filter: brightness(1.1); }
-.info { display: inline-flex; align-items: center; justify-content: center; width: 1.1em; height: 1.1em; padding: 0; margin-left: .15em;
-  border: 1px solid currentColor; border-radius: 50%; background: none; color: var(--muted); font: italic 600 .72rem/1 Georgia, serif;
-  text-transform: none; letter-spacing: 0; vertical-align: .1em; cursor: help; }
+.info { padding: 0 .1em; margin-left: .1em; border: 0; background: none; color: var(--muted);
+  font-size: 1.05rem; line-height: 1; text-transform: none; letter-spacing: 0; vertical-align: -.05em; cursor: help; }
 .info:hover, .info:focus-visible { color: var(--accent); }
 .tip { position: fixed; z-index: 50; max-width: min(18rem, calc(100vw - 16px)); padding: .4rem .55rem; border-radius: 6px;
   font-size: .8rem; line-height: 1.35; color: var(--bg); background: var(--fg); box-shadow: 0 4px 14px rgb(0 0 0 / .2); pointer-events: none; }
