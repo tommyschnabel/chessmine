@@ -166,10 +166,70 @@ redirects back, so require authentication on that path instead.
 
 ## Docker
 
+Every push to `main` publishes `ghcr.io/tommyschnabel/chessmine:latest`
+(amd64 and arm64, Stockfish bundled). Each build is also tagged with its
+short commit SHA, e.g. `sha-9aaeb86`, if you'd rather pin one. The image
+runs `serve` by default: the web UI on port 8000, plus the worker that syncs
+hourly and works through the analysis queue. The database lives in `/data`.
+
+The image already sets `CHESS_DB_PATH` and `STOCKFISH_PATH`. Leave them
+out of any env file you pass in, or the database ends up outside the volume.
+
+### docker run
+
+```sh
+docker run -d --name chessmine --restart unless-stopped \
+  -p 8000:8000 -v chessmine-data:/data \
+  -e CHESS_ACCOUNTS=lichess:your_lichess_name,chesscom:your_chesscom_name \
+  ghcr.io/tommyschnabel/chessmine:latest
+```
+
+Then open <http://localhost:8000>. Accounts can also be added from the
+web UI, so `CHESS_ACCOUNTS` is optional. Any CLI command from
+[Usage](#usage) runs against the same database:
+
+```sh
+docker exec chessmine python -m chessmine accounts
+docker exec chessmine python -m chessmine report --days 365
+```
+
+### Docker Compose
+
+```yaml
+services:
+  chessmine:
+    image: ghcr.io/tommyschnabel/chessmine:latest
+    container_name: chessmine
+    restart: unless-stopped
+    ports:
+      - "8000:8000"
+    volumes:
+      - ./data:/data
+    environment:
+      CHESS_ACCOUNTS: lichess:your_lichess_name,chesscom:your_chesscom_name
+      ANALYSIS_DEPTH: 16
+      ANALYSIS_SINCE_YEARS: 2   # scheduled analysis skips older games
+      # LICHESS_TOKENS: your_lichess_name:lip_xxxxxxxxxxxxxxxx
+      # Optional sign-in, see "Signing in":
+      # AUTH_HEADER: Remote-User
+      # LOGIN_URL: https://auth.example.com/?rd={return_to}
+```
+
+```sh
+docker compose up -d
+docker compose logs -f chessmine
+docker compose pull && docker compose up -d   # update to the latest image
+```
+
+To keep tokens out of the compose file, put them in a `.env` next to it
+(`LICHESS_TOKENS=...`) and write `LICHESS_TOKENS: ${LICHESS_TOKENS}` under
+`environment`.
+
+### Building the image
+
 ```sh
 docker build -t chessmine .
-docker run -d --env-file .env -v "$PWD/data:/data" -p 8000:8000 chessmine   # serve
-docker run --rm --env-file .env -v "$PWD/data:/data" chessmine ingest
+docker run -d -p 8000:8000 -v chessmine-data:/data chessmine
 ```
 
 ## License
