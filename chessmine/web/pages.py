@@ -23,7 +23,7 @@ MIN_MONTH_GAMES = 5  # months with fewer games are too noisy to chart
 TIME_CLASSES = ("bullet", "blitz", "rapid", "classical", "daily")
 PERIODS = (("30", "30 days"), ("90", "90 days"), ("365", "1 year"), ("730", "2 years"), ("", "all time"))
 # Query parameters that make up the filter, kept on every link between pages.
-FILTER_KEYS = ("account", "tc", "color", "days", "rated", "decisive", "inacc", "opening")
+FILTER_KEYS = ("account", "tc", "color", "days", "rated", "inacc", "opening")
 
 
 def move_no(ply: int) -> str:
@@ -51,7 +51,6 @@ def parse_filter(request: Request, eval_key: str) -> tuple[insights.Filter, dict
         days=int(days) if days.isdigit() and int(days) > 0 else None,
         opening=params.get("opening"),
         rated=params.get("rated") == "1",
-        decisive=params.get("decisive") == "1",
         classes=insights.ALL_BAD if params.get("inacc") == "1" else insights.BAD,
         eval_key=eval_key,
     )
@@ -243,10 +242,8 @@ def add_pages(
         for move in (pgn.mainline_moves() if pgn else []):
             plies.append((board.ply(), board.san(move), move.uci()))
             board.push(move)
-        if pos is None:  # open on the first mistake that mattered
-            pos = next((p for p, m in sorted(own.items()) if m["decisive"]), None)
-            if pos is None:
-                pos = next((p for p, m in sorted(own.items()) if m["class"] in insights.BAD), 0)
+        if pos is None:  # open on the first mistake
+            pos = next((p for p, m in sorted(own.items()) if m["class"] in insights.BAD), 0)
         pos = max(0, min(pos, len(plies)))
         board = pgn.board() if pgn else chess.Board()
         for _, _, uci in plies[:pos]:

@@ -49,7 +49,7 @@ log = logging.getLogger(__name__)
 # Bump when how positions are evaluated changes: every game is re-analyzed.
 EVAL_LOGIC_VERSION = 1
 # Bump when classification/accuracy from stored evals changes: cheap, no engine.
-CLASSIFY_VERSION = 2  # 2: phase/piece/time_trouble/decisive
+CLASSIFY_VERSION = 2  # 2: phase/piece/time_trouble
 
 CP_CEILING = 1000  # lila clamps centipawns here before computing win%
 
@@ -319,7 +319,7 @@ def analyze_game(
 def _features(m: dict, base: int | None) -> dict:
     return features.move_features(
         fen_key=m["fen_key"], move_uci=m["move_uci"], ply=m["ply"], clock=m["clock"],
-        base=base, win_before=m["win_before"], win_after=m["win_after"], cls=m["class"],
+        base=base,
     )
 
 
@@ -328,7 +328,7 @@ def _features(m: dict, base: int | None) -> dict:
 MOVE_COLUMNS = (
     "ply", "fen_key", "move_uci", "move_san", "best_uci", "best_san", "cp_before",
     "mate_before", "cp_after", "mate_after", "win_before", "win_after", "accuracy",
-    "class", "clock", "phase", "piece", "time_trouble", "decisive",
+    "class", "clock", "phase", "piece", "time_trouble",
 )
 
 
@@ -409,10 +409,10 @@ def reclassify(conn: sqlite3.Connection, eval_key: str) -> int:
         with conn:
             conn.executemany(
                 "UPDATE moves SET win_before = ?, win_after = ?, accuracy = ?, class = ?, "
-                "phase = ?, piece = ?, time_trouble = ?, decisive = ? "
+                "phase = ?, piece = ?, time_trouble = ? "
                 "WHERE game_id = ? AND ply = ?",
                 [(m["win_before"], m["win_after"], m["accuracy"], m["class"], m["phase"],
-                  m["piece"], m["time_trouble"], m["decisive"], game_id, m["ply"])
+                  m["piece"], m["time_trouble"], game_id, m["ply"])
                  for m in moves],
             )
             conn.execute(

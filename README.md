@@ -45,7 +45,7 @@ python -m chessmine analyze             # Stockfish over games not yet analyzed
 python -m chessmine analyze --limit 50  # newest 50 pending games only
 python -m chessmine analyze --years 2   # only games from the last 2 years
 python -m chessmine report              # repeats, openings, where mistakes happen
-python -m chessmine report --time-class blitz --days 365 --decisive
+python -m chessmine report --time-class blitz --days 365
 python -m chessmine validate            # our judgments vs lichess's
 python -m chessmine serve               # web UI on :8000 plus the worker
 python -m chessmine worker              # the worker alone, no web UI
@@ -98,15 +98,13 @@ judgments on games it analyzed: on a sample of 200 games the rules agreed
 ## Results
 
 Each analyzed move also records its phase, the piece moved, whether you
-were under 10% of your clock, and whether it was *decisive*: a mistake or
-blunder made while the game was still in the balance (not already lost
-before it, not still clearly won after). Games are named from lichess's
+were under 10% of your clock. Games are named from lichess's
 [chess-openings](https://github.com/lichess-org/chess-openings) book (CC0,
 vendored in `chessmine/openings/`), by position, so transpositions get the
 right name.
 
 The pages, all filterable by account, time control, color, time period,
-rated, "only mistakes that mattered" and whether inaccuracies count:
+rated and whether inaccuracies count:
 
 - **Overview** (`/`): accuracy, mistakes per game and score, monthly trends,
   your top repeated blunders, the openings you come out of worst, and

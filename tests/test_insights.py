@@ -36,15 +36,12 @@ def test_phase():
 
 def test_move_features():
     key = analysis.fen_key(chess.Board())
-    f = features.move_features(fen_key=key, move_uci="g1f3", ply=0, clock=10, base=180,
-                               win_before=50, win_after=20, cls="blunder")
-    assert f == {"phase": "opening", "piece": "N", "time_trouble": 1, "decisive": 1}
-    f = features.move_features(fen_key=key, move_uci="e2e4", ply=0, clock=None, base=180,
-                               win_before=5, win_after=1, cls="blunder")
-    assert (f["time_trouble"], f["decisive"], f["piece"]) == (None, 0, "P")
-    f = features.move_features(fen_key=key, move_uci="e2e4", ply=0, clock=100, base=None,
-                               win_before=99, win_after=95, cls="mistake")
-    assert (f["time_trouble"], f["decisive"]) == (None, 0)  # still clearly winning
+    f = features.move_features(fen_key=key, move_uci="g1f3", ply=0, clock=10, base=180)
+    assert f == {"phase": "opening", "piece": "N", "time_trouble": 1}
+    f = features.move_features(fen_key=key, move_uci="e2e4", ply=0, clock=None, base=180)
+    assert (f["time_trouble"], f["piece"]) == (None, "P")
+    f = features.move_features(fen_key=key, move_uci="e2e4", ply=0, clock=100, base=None)
+    assert f["time_trouble"] is None
 
 
 # --- openings ---------------------------------------------------------------
@@ -85,8 +82,7 @@ def test_analysis_and_reclassify_fill_features(conn, monkeypatch):
     add(conn, make_game("g1", HANG_QUEEN))
     run(conn, [])
     row = conn.execute("SELECT * FROM moves WHERE move_san = 'Qh5'").fetchone()
-    assert (row["phase"], row["piece"], row["class"], row["decisive"]) == (
-        "opening", "Q", "blunder", 1)
+    assert (row["phase"], row["piece"], row["class"]) == ("opening", "Q", "blunder")
     conn.execute("UPDATE moves SET phase = NULL, piece = NULL")
     conn.execute("UPDATE game_analysis SET classify_version = 1")
     conn.commit()

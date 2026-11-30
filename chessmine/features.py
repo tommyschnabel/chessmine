@@ -10,10 +10,6 @@ import re
 
 import chess
 
-# Mistakes only "matter" if the game was still in the balance: you weren't
-# already lost before the move, and you're not still clearly winning after.
-DECISIVE_FLOOR = 10.0  # win% before the move
-DECISIVE_CEILING = 90.0  # win% after the move
 TIME_TROUBLE_SHARE = 0.10  # clock under 10% of the base time
 
 PHASES = ("opening", "middlegame", "endgame")
@@ -60,9 +56,6 @@ def move_features(
     ply: int,
     clock: float | None,
     base: int | None,
-    win_before: float,
-    win_after: float,
-    cls: str | None,
 ) -> dict:
     board = board_from_key(fen_key)
     piece = board.piece_at(chess.Move.from_uci(move_uci).from_square)
@@ -71,10 +64,5 @@ def move_features(
         "piece": piece.symbol().upper() if piece else None,
         "time_trouble": (
             None if clock is None or not base else int(clock < base * TIME_TROUBLE_SHARE)
-        ),
-        "decisive": int(
-            cls in ("mistake", "blunder")
-            and win_before >= DECISIVE_FLOOR
-            and win_after <= DECISIVE_CEILING
         ),
     }

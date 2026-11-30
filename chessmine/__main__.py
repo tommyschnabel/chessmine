@@ -42,8 +42,6 @@ def main(argv: list[str] | None = None) -> int:
     p_rep.add_argument("--time-class", choices=["bullet", "blitz", "rapid", "classical", "daily"])
     p_rep.add_argument("--color", choices=["white", "black"])
     p_rep.add_argument("--days", type=int, help="only games from the last N days")
-    p_rep.add_argument("--decisive", action="store_true",
-                       help="only mistakes made while the game was in the balance")
     p_rep.add_argument("--inaccuracies", action="store_true", help="count inaccuracies too")
     p_rep.add_argument("--top", type=int, default=15)
 
@@ -172,7 +170,6 @@ def run_report(cfg: config.Config, conn, args) -> int:
     f = insights.Filter(
         accounts=() if args.account is None else (account_arg(conn, args.account),),
         time_class=args.time_class, color=args.color, days=args.days,
-        decisive=args.decisive,
         classes=insights.ALL_BAD if args.inaccuracies else insights.BAD,
         eval_key=analysis.analysis_key(cfg.analysis_depth),
     )

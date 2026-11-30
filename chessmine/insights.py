@@ -31,7 +31,6 @@ class Filter:
     days: int | None = None  # only games from the last N days
     opening: str | None = None  # book family, e.g. "Sicilian Defense"
     rated: bool = False  # rated games only
-    decisive: bool = False  # only mistakes made while the game was in the balance
     classes: tuple[str, ...] = BAD  # what counts as a mistake
     eval_key: str = field(default_factory=lambda: analysis.analysis_key(16))
 
@@ -63,8 +62,6 @@ class Filter:
     def bad_where(self) -> tuple[str, list]:
         """Predicate on moves m: this move counts as a mistake."""
         clause = f"m.class IN ({','.join('?' * len(self.classes))})"
-        if self.decisive:
-            clause += " AND m.decisive = 1"
         return clause, list(self.classes)
 
 

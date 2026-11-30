@@ -39,8 +39,6 @@
   </label>
   {% endif %}
   <label class="check"><input type="checkbox" name="rated" value="1" {% if f.rated %}checked{% endif %}> rated only</label>
-  <label class="check" title="Skip mistakes made when the game was already lost, or still clearly won afterwards">
-    <input type="checkbox" name="decisive" value="1" {% if f.decisive %}checked{% endif %}> only mistakes that mattered</label>
   <label class="check"><input type="checkbox" name="inacc" value="1" {% if "inaccuracy" in f.classes %}checked{% endif %}> count inaccuracies</label>
   <noscript><button type="submit">Apply</button></noscript>
 </form>
@@ -50,7 +48,7 @@
 // even an empty "tc=" from submitting the bar, is used as it is.
 (() => {
   const STORE = "chessmine.filters";
-  const KEYS = ["account", "tc", "color", "days", "rated", "decisive", "inacc"];
+  const KEYS = ["account", "tc", "color", "days", "rated", "inacc"];
   const form = document.querySelector("form.filters");
   const offered = (k, v) => [...form.querySelectorAll(`[name="${k}"] option, input[name="${k}"]`)].some(o => o.value === v);
   const url = new URL(location.href);

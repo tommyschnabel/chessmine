@@ -20,7 +20,7 @@ from collections.abc import Callable, Iterable
 from .config import Account
 from .sources.common import Game
 
-SCHEMA_VERSION = 11
+SCHEMA_VERSION = 12
 
 SCHEMA = """
 CREATE TABLE IF NOT EXISTS accounts (
@@ -129,7 +129,6 @@ CREATE TABLE IF NOT EXISTS moves (
     phase        TEXT,                  -- opening | middlegame | endgame
     piece        TEXT,                  -- P N B R Q K
     time_trouble INTEGER,               -- 1 if clock < 10% of base; NULL if untimed
-    decisive     INTEGER,               -- mistake/blunder while the game was in the balance
     PRIMARY KEY (game_id, ply)
 );
 
@@ -232,6 +231,7 @@ MIGRATIONS: dict[int, list[str | Callable[[sqlite3.Connection], None]]] = {
     ],
     10: [_american_spelling],
     11: [],  # anon_additions; SCHEMA creates it
+    12: ["ALTER TABLE moves DROP COLUMN decisive"],
 }
 
 
