@@ -45,6 +45,41 @@
   <noscript><button type="submit">Apply</button></noscript>
 </form>
 <script>
+// Remember the filter bar in localStorage. A filter missing from the URL is
+// filled in from the last one used (if the bar still offers that value);
+// an empty value in the URL (e.g. "tc=") means "explicitly the default".
+(() => {
+  const STORE = "chessmine.filters";
+  const KEYS = ["account", "tc", "color", "days", "rated", "decisive", "inacc"];
+  const form = document.querySelector("form.filters");
+  const offered = (k, v) => [...form.querySelectorAll(`[name="${k}"] option, input[name="${k}"]`)].some(o => o.value === v);
+  const url = new URL(location.href);
+  let saved = {};
+  try { saved = JSON.parse(localStorage.getItem(STORE)) || {}; } catch {}
+  let filled = false;
+  for (const k of KEYS) {
+    if (url.searchParams.has(k)) continue;
+    for (const v of saved[k] || []) if (offered(k, v)) { url.searchParams.append(k, v); filled = true; }
+  }
+  if (filled) {
+    document.documentElement.style.visibility = "hidden";
+    location.replace(url);
+    return;
+  }
+  const now = {};
+  for (const k of KEYS) now[k] = url.searchParams.getAll(k).filter(v => v);
+  try { localStorage.setItem(STORE, JSON.stringify(now)); } catch {}
+  // Unchecked boxes send nothing; send an empty value so it isn't refilled.
+  form.addEventListener("submit", () => {
+    for (const k of ["account", "rated", "decisive", "inacc"]) {
+      if (!form.querySelector(`input[name="${k}"]`) || form.querySelector(`input[name="${k}"]:checked`)) continue;
+      const blank = document.createElement("input");
+      Object.assign(blank, { type: "hidden", name: k, value: "" });
+      form.append(blank);
+    }
+  });
+})();
+
 for (const dd of document.querySelectorAll("form.filters details.dropdown")) {
   const summary = dd.querySelector("summary");
   dd.addEventListener("change", () => {

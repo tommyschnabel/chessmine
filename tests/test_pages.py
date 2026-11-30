@@ -47,6 +47,7 @@ def test_overview(client):
     assert "No analyzed games match" in r.text
     assert 'href="/repeats?tc=blitz&amp;color=black"' in r.text
     assert 'name="account"' in r.text  # two accounts: account checkboxes shown
+    assert 'localStorage.setItem(STORE' in r.text  # filter bar remembers itself
 
 
 def test_account_checkboxes(client):
