@@ -5,6 +5,11 @@ and finds the mistakes you make **repeatedly**: the same bad move in the same
 position, weak opening lines, and recurring tactical blind spots. Tracks any
 number of accounts on both sites; results cover them all together or one at a time.
 
+![A repeated blunder: after 1.e4 e5 2.Nf3 Nc6 3.d4, f5 was played in 78 games, losing 15.7% win chance on average, while the engine's exd4 was played in 77](docs/repeated-mistake.png)
+
+*The same position reached in 200+ games: f5 (red) was a blunder in 78 of them,
+next to the engine's exd4 (green) and every other move tried there.*
+
 ## Configuration
 
 All configuration is environment variables; see [.env.example](.env.example).
