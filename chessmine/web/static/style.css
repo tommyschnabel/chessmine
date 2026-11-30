@@ -18,6 +18,7 @@ table { width: 100%; border-collapse: collapse; background: var(--panel); border
 th, td { padding: .45rem .6rem; text-align: left; border-bottom: 1px solid var(--line); vertical-align: middle; }
 thead th { font-size: .8rem; text-transform: uppercase; letter-spacing: .04em; color: var(--muted); }
 .num { text-align: right; font-variant-numeric: tabular-nums; }
+td.num { white-space: nowrap; }
 .actions { white-space: nowrap; text-align: right; }
 form.inline { display: inline-flex; gap: .3rem; margin: 0; }
 form.add { display: flex; flex-wrap: wrap; gap: .8rem; align-items: end; }
@@ -27,6 +28,22 @@ button { cursor: pointer; }
 button:hover { border-color: var(--accent); }
 button[disabled] { opacity: .5; cursor: progress; }
 button.danger:hover { border-color: var(--bad); color: var(--bad); }
+button.primary { background: var(--accent); border-color: var(--accent); color: #fff; }
+button.primary:hover { filter: brightness(1.1); }
+.info { display: inline-flex; align-items: center; justify-content: center; width: 1.1em; height: 1.1em; padding: 0; margin-left: .15em;
+  border: 1px solid currentColor; border-radius: 50%; background: none; color: var(--muted); font: italic 600 .72rem/1 Georgia, serif;
+  text-transform: none; letter-spacing: 0; vertical-align: .1em; cursor: help; }
+.info:hover, .info:focus-visible { color: var(--accent); }
+.tip { position: fixed; z-index: 50; max-width: min(18rem, calc(100vw - 16px)); padding: .4rem .55rem; border-radius: 6px;
+  font-size: .8rem; line-height: 1.35; color: var(--bg); background: var(--fg); box-shadow: 0 4px 14px rgb(0 0 0 / .2); pointer-events: none; }
+dialog.modal { padding: 0; border: 1px solid var(--line); border-radius: 10px; background: var(--panel); color: var(--fg);
+  width: min(26rem, calc(100vw - 2rem)); box-shadow: 0 10px 40px rgb(0 0 0 / .25); }
+dialog.modal::backdrop { background: rgb(0 0 0 / .35); }
+.modal-body { padding: 1rem 1.2rem 1.2rem; }
+.modal-body h2 { margin-top: 0; }
+.modal-body form.add label { flex: 1 1 100%; }
+.modal-body form.add input, .modal-body form.add select { width: 100%; box-sizing: border-box; }
+.modal-buttons { display: flex; gap: .6rem; justify-content: flex-end; width: 100%; }
 .muted { color: var(--muted); }
 .small { font-size: .8rem; }
 .good { color: var(--good); }

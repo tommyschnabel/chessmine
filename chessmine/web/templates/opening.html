@@ -17,7 +17,7 @@
   <section>
     <h2>Variations</h2>
     <div class="scroll-x"><table class="list">
-      <thead><tr><th>Line</th><th class="num">Games</th><th class="num" title="Games won / drawn / lost">W / D / L</th><th class="num">Out of book</th></tr></thead>
+      <thead><tr><th>Line</th><th class="num">Games</th><th class="num">W / D / L {{ info("Games won / drawn / lost") }}</th><th class="num">Out of book {{ info("Your average winning chances after your last move of the opening. Under 50% means you tend to come out of the opening worse") }}</th></tr></thead>
       <tbody>
       {% for r in variations %}
         <tr><td>{{ r.line.split(": ", 1)[1] if ": " in r.line else "(main line)" }} <span class="muted small">{{ r.eco }}</span></td>
@@ -34,7 +34,7 @@
     {% if spots %}
     <h2>Trouble spots</h2>
     <div class="scroll-x"><table class="list">
-      <thead><tr><th>Moves you played</th><th>Best</th><th class="num" title="Games you won / games that reached this position">Won</th></tr></thead>
+      <thead><tr><th>Moves you played {{ info("The moves you went wrong with here, across games") }}</th><th>Best {{ info("The engine's move in this position") }}</th><th class="num">Won {{ info("Games you won / games that reached this position") }}</th></tr></thead>
       <tbody>{% for r in spots %}
         <tr><td><a href="{{ url('/position', fen=r.fen_key) }}"><span class="muted">{{ r.ply|move_no }}</span> {{ r.moves_played.replace(",", ", ") }}</a></td>
           <td class="good">{{ r.best_san or "?" }}</td><td class="num">{{ r.won }} / {{ r.reached }}</td></tr>

@@ -36,7 +36,7 @@
     <h2>Openings you come out of worst <a class="small" href="{{ url('/openings', sort='exit') }}">all →</a></h2>
     {% if costly %}
     <div class="scroll-x"><table class="list">
-      <thead><tr><th>Opening</th><th class="num">Games</th><th class="num" title="Games won / drawn / lost">W / D / L</th><th class="num" title="Your average winning chances after your last opening move">Out of book</th></tr></thead>
+      <thead><tr><th>Opening</th><th class="num">Games</th><th class="num">W / D / L {{ info("Games won / drawn / lost") }}</th><th class="num">Out of book {{ info("Your average winning chances after your last opening move") }}</th></tr></thead>
       <tbody>
       {% for r in costly %}
         <tr><td><a href="{{ url('/openings/line', family=r.line, color=r.color) }}">{{ r.line }}</a> <span class="muted small">as {{ r.color }}</span></td>
@@ -46,10 +46,9 @@
       </tbody>
     </table></div>
     {% else %}<p class="muted">Not enough games per opening yet.</p>{% endif %}
-    <p class="muted small">Out of book: your average winning chances after your last move of the opening phase.</p>
     <h2>Where it goes wrong <a class="small" href="{{ url('/patterns') }}">more →</a></h2>
     <div class="scroll-x"><table class="list">
-      <thead><tr><th>Phase</th><th class="num">Your moves</th><th class="num">Mistakes / 100 moves</th></tr></thead>
+      <thead><tr><th>Phase {{ info("Opening until move 10, or until a back rank clears or pieces come off; endgame once 6 or fewer pieces are left, not counting kings and pawns") }}</th><th class="num">Your moves</th><th class="num">Mistakes / 100 moves {{ info("Mistakes and blunders per 100 of your moves in that phase") }}</th></tr></thead>
       <tbody>{% for r in phases %}<tr><td>{{ r.bucket }}</td><td class="num">{{ r.moves }}</td><td class="num">{{ "%.1f"|format(r.bad_per_100) }}</td></tr>{% endfor %}</tbody>
     </table></div>
   </section>

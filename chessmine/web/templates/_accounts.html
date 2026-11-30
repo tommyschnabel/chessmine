@@ -7,7 +7,7 @@
   {% if accounts %}
   <div class="scroll-x"><table>
     <thead>
-      <tr><th>Site</th><th>Username</th><th class="num">Games</th><th class="opt">Last synced</th><th></th></tr>
+      <tr><th>Site</th><th>Username</th><th class="num">Games {{ info("Games fetched from the site so far") }}</th><th class="opt">Last synced</th><th></th></tr>
     </thead>
     <tbody>
       {% for a in accounts %}
@@ -38,25 +38,8 @@
     </tbody>
   </table></div>
   {% else %}
-  <p class="muted">No accounts yet. Add one below.</p>
+  <p class="muted">No accounts yet.</p>
   {% endif %}
 
-  <h2>Add an account</h2>
-  {% if not request.state.authed %}
-  <p class="muted small">Without signing in, visitors can add {{ anon_adds_per_hour }} accounts an
-    hour between them, and only signed-in users can delete accounts.</p>
-  {% endif %}
-  <form class="add" method="post" action="/accounts" hx-post="/accounts" hx-target="#accounts" hx-swap="outerHTML"
-        hx-disabled-elt="find button">
-    <label>Site
-      <select name="site">
-        <option value="lichess" {% if form.site == "lichess" %}selected{% endif %}>lichess</option>
-        <option value="chesscom" {% if form.site == "chesscom" %}selected{% endif %}>chess.com</option>
-      </select>
-    </label>
-    <label>Username
-      <input name="username" value="{{ form.username or '' }}" required autocomplete="off" spellcheck="false">
-    </label>
-    <button type="submit">Add</button>
-  </form>
+  <p><button type="button" data-open="add-account">Add an account</button></p>
 </div>

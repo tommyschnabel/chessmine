@@ -9,6 +9,7 @@
   <link rel="apple-touch-icon" href="{{ url_for('static', path='apple-touch-icon.png') }}">
   <link rel="stylesheet" href="{{ url_for('static', path='style.css') }}">
   <script src="{{ url_for('static', path='htmx-2.0.11.min.js') }}" defer></script>
+  <script src="{{ url_for('static', path='ui.js') }}" defer></script>
 </head>
 <body>
   <header>
@@ -23,6 +24,7 @@
     <nav class="admin">
       {% if request.state.authed %}<a href="/analysis">Analysis</a>{% endif %}
       <a href="/accounts">Accounts</a>
+      <a href="/accounts" data-open="add-account">Add account</a>
       {% if auth_enabled %}
         {% if request.state.user %}<span class="muted user" title="Signed in">{{ request.state.user }}</span>
         {% else %}<a href="/login?next={{ (request.url.path ~ ('?' ~ request.url.query if request.url.query else '')) | urlencode }}">Sign in</a>{% endif %}
@@ -30,5 +32,11 @@
     </nav>
   </header>
   <main>{% block content %}{% endblock %}</main>
+  <dialog id="add-account" class="modal" aria-labelledby="add-account-title">
+    <div class="modal-body">
+      <h2 id="add-account-title">Add an account</h2>
+      {% with form={}, error=None, notice=None %}{% include "_add_account.html" %}{% endwith %}
+    </div>
+  </dialog>
 </body>
 </html>

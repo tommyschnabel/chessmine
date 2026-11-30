@@ -1,6 +1,6 @@
 {# rows from insights.repeats #}
 <div class="scroll-x"><table class="list">
-  <thead><tr><th>Move</th><th>Best</th><th class="num" title="Games you won / games where you played this move here">Won</th><th class="num">Avg loss</th><th class="num opt">Total loss</th><th class="num" title="When this became a repeat: the date of the second game you made this mistake in">Detected</th></tr></thead>
+  <thead><tr><th>Move</th><th>Best {{ info("The engine's move in this position") }}</th><th class="num">Won {{ info("Games you won / games where you played this move here") }}</th><th class="num">Avg loss {{ info("Winning chances this move gave away, on average, by the engine's estimate") }}</th><th class="num opt">Total loss {{ info("Avg loss × games it happened in: what this habit has cost overall. The list is ranked by it") }}</th><th class="num">Detected {{ info("When this became a repeat: the date of the second game you made this mistake in") }}</th></tr></thead>
   <tbody>
   {% for r in rows %}
     <tr class="clickable" onclick="location='{{ url('/position', fen=r.fen_key, move=r.move_uci) }}'">

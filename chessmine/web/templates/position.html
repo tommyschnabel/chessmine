@@ -11,10 +11,10 @@
   <div class="side">
     <h2>What you played here</h2>
     <div class="scroll-x"><table class="list">
-      <thead><tr><th>Move</th><th class="num">Games</th>
-        <th class="num" title="Your average winning chances right after the move, by the engine">Win % after</th>
-        <th class="num" title="Winning chances the move gave away, on average">Avg loss</th>
-        <th class="num" title="How those games ended: won / drawn / lost. Decided by the whole game, not just this move">W / D / L</th></tr></thead>
+      <thead><tr><th>Move</th><th class="num">Games {{ info("Games where you played this move here") }}</th>
+        <th class="num">Win % after {{ info("Your average winning chances right after the move, by the engine") }}</th>
+        <th class="num">Avg loss {{ info("Winning chances the move gave away, on average") }}</th>
+        <th class="num">W / D / L {{ info("How those games ended: won / drawn / lost. Decided by the whole game, not just this move") }}</th></tr></thead>
       <tbody>
       {% for m in moves %}
         <tr class="clickable {% if m.move_uci == chosen.move_uci %}selected{% endif %}" onclick="location='{{ url('/position', fen=fen, move=m.move_uci) }}'">

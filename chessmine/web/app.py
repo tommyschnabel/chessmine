@@ -10,6 +10,7 @@ import re
 import sqlite3
 import time
 from collections.abc import Callable, Iterator
+from functools import partial
 from pathlib import Path
 from urllib.parse import quote
 
@@ -18,6 +19,7 @@ from fastapi import Depends, FastAPI, Form, Request
 from fastapi.responses import FileResponse, HTMLResponse, RedirectResponse, Response
 from fastapi.staticfiles import StaticFiles
 from fastapi.templating import Jinja2Templates
+from markupsafe import Markup, escape
 
 from .. import analysis, config, db, ingest, jobs
 from ..config import SITE_ALIASES, Account
@@ -60,6 +62,12 @@ def duration(secs: float | None) -> str:
     return f"{h}h {m}m" if h else f"{m}m"
 
 
+def info_button(text: str) -> Markup:
+    """An (i) button for a table header; ui.js shows text as a tooltip."""
+    t = escape(text)
+    return Markup(f'<button type="button" class="info" aria-label="{t}" data-tip="{t}">i</button>')
+
+
 def create_app(
     cfg: config.Config | None = None,
     *,
@@ -80,6 +88,7 @@ def create_app(
     templates.env.filters["duration"] = duration
     templates.env.filters["who"] = jobs.who
     templates.env.globals.update(
+        info=info_button,
         site_names=SITE_NAMES, profile_urls=PROFILE_URLS,
         auth_enabled=cfg.auth_header is not None, anon_adds_per_hour=cfg.anon_adds_per_hour,
     )
@@ -132,7 +141,7 @@ def create_app(
     def accounts_context(conn: sqlite3.Connection) -> dict:
         return {"accounts": db.list_accounts(conn), "runner": runner}
 
-    def render(
+    def render_accounts(
         request: Request,
         conn: sqlite3.Connection,
         *,
@@ -140,15 +149,19 @@ def create_app(
         notice: str | None = None,
         form: dict | None = None,
         status: int = 400,
+        fragment: str = "_accounts.html",
     ) -> Response:
         """After a POST: the fragment for HTMX, else redirect or full page."""
         if not is_htmx(request) and error is None:
             return RedirectResponse("/accounts", status_code=303)
         ctx = accounts_context(conn) | {"error": error, "notice": notice, "form": form or {}}
-        name = "_accounts.html" if is_htmx(request) else "accounts.html"
+        name = fragment if is_htmx(request) else "accounts.html"
         # HTMX only swaps 2xx responses, so errors stay 200 there.
         code = status if error and not is_htmx(request) else 200
-        return templates.TemplateResponse(request, name, ctx, status_code=code)
+        response = templates.TemplateResponse(request, name, ctx, status_code=code)
+        if is_htmx(request) and error is None:
+            response.headers["HX-Trigger"] = "accountsChanged"  # refresh any accounts table
+        return response
 
     @app.get("/accounts", response_class=HTMLResponse)
     def accounts_page(request: Request, conn=Depends(get_conn)):
@@ -168,6 +181,7 @@ def create_app(
         conn=Depends(get_conn),
     ):
         form = {"site": site, "username": username}
+        render = partial(render_accounts, fragment="_add_account.html")
         site_key = SITE_ALIASES.get(site.strip().lower())
         username = username.strip().removeprefix("@")
         if site_key is None:
@@ -225,15 +239,15 @@ def create_app(
     @app.post("/accounts/{id}/delete")
     def delete(request: Request, id: int, conn=Depends(get_conn)):
         if not request.state.authed:
-            return render(request, conn, status=403, error="Sign in to delete accounts.")
+            return render_accounts(request, conn, status=403, error="Sign in to delete accounts.")
         if runner.running:
             # The sync could be writing this account's games right now.
-            return render(request, conn, error="A sync is running. Delete once it finishes.")
+            return render_accounts(request, conn, error="A sync is running. Delete once it finishes.")
         try:
             db.delete_web_account(conn, id)
         except db.AccountError as exc:
-            return render(request, conn, error=str(exc))
-        return render(request, conn, notice="Account and its games deleted.")
+            return render_accounts(request, conn, error=str(exc))
+        return render_accounts(request, conn, notice="Account and its games deleted.")
 
     @app.post("/sync")
     def sync(request: Request, account_id: int | None = Form(None), conn=Depends(get_conn)):

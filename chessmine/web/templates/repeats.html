@@ -18,7 +18,7 @@ Won column: games you won / {% if tab == "spots" %}games that reached the positi
   <p class="muted">Nothing here with these filters.</p>
 {% elif tab == "spots" %}
 <div class="scroll-x"><table class="list">
-  <thead><tr><th>Moves you played</th><th>Best</th><th class="num" title="Games you won / games that reached this position">Won</th><th class="num">Avg loss</th></tr></thead>
+  <thead><tr><th>Moves you played {{ info("The moves you went wrong with here, across games") }}</th><th>Best {{ info("The engine's move in this position") }}</th><th class="num">Won {{ info("Games you won / games that reached this position") }}</th><th class="num">Avg loss {{ info("Winning chances given away per mistake here, on average") }}</th></tr></thead>
   <tbody>
   {% for r in rows %}
     <tr class="clickable" onclick="location='{{ url('/position', fen=r.fen_key) }}'">

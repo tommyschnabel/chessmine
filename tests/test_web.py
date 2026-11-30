@@ -48,6 +48,7 @@ def test_accounts_page_lists_env_account(env):
     client, *_ = env
     page = client.get("/accounts")
     assert page.status_code == 200
+    assert 'data-open="add-account"' in page.text and '<dialog id="add-account"' in page.text
     assert "envuser" in page.text and ">env<" in page.text
     assert "No analyzed games match" in client.get("/").text
 
@@ -57,7 +58,9 @@ def test_add_lichess_account_uses_canonical_name_and_syncs(env):
     r = client.post("/accounts", data={"site": "lichess", "username": " @alicechess "}, headers=HX)
     assert r.status_code == 200
     assert "Added lichess account AliceChess" in r.text
-    assert 'hx-trigger="every 2s"' in r.text  # sync status starts polling
+    assert r.headers["HX-Trigger"] == "accountsChanged"  # the accounts table refreshes...
+    assert 'hx-trigger="every 2s"' in client.get("/accounts/table").text  # ...and polls the sync
+    assert 'id="add-account-body"' in r.text  # the add dialog's body, ready for another
     row = accounts(conn)[("lichess", "AliceChess")]
     assert row["source"] == "web"
 

@@ -1,0 +1,49 @@
+// Info tooltips: hover, focus or tap a button.info to read its data-tip.
+// One fixed-position tooltip, so tables that scroll sideways don't clip it.
+const tip = document.createElement("div");
+tip.className = "tip";
+tip.setAttribute("role", "tooltip");
+tip.hidden = true;
+document.body.append(tip);
+let shown = null;
+
+function showTip(el) {
+  shown = el;
+  tip.textContent = el.dataset.tip;
+  tip.hidden = false;
+  const r = el.getBoundingClientRect(), t = tip.getBoundingClientRect();
+  const left = Math.min(Math.max(8, r.left + r.width / 2 - t.width / 2), innerWidth - t.width - 8);
+  let top = r.bottom + 6;
+  if (top + t.height > innerHeight - 8) top = r.top - t.height - 6;
+  tip.style.left = `${left}px`;
+  tip.style.top = `${top}px`;
+}
+function hideTip() { shown = null; tip.hidden = true; }
+const infoOf = e => e.target instanceof Element ? e.target.closest(".info") : null;
+
+document.addEventListener("mouseover", e => { const el = infoOf(e); if (el) showTip(el); });
+document.addEventListener("mouseout", e => { const el = infoOf(e); if (el && document.activeElement !== el) hideTip(); });
+document.addEventListener("focusin", e => { const el = infoOf(e); if (el) showTip(el); });
+document.addEventListener("focusout", e => { if (infoOf(e)) hideTip(); });
+document.addEventListener("click", e => {
+  const el = infoOf(e);
+  if (el) { e.preventDefault(); showTip(el); } else if (shown) hideTip();
+});
+addEventListener("scroll", hideTip, true);
+addEventListener("resize", hideTip);
+
+// Modals: a link with data-open="<dialog id>" opens that dialog.
+document.addEventListener("click", e => {
+  const link = e.target instanceof Element ? e.target.closest("[data-open]") : null;
+  const dialog = link && document.getElementById(link.dataset.open);
+  if (!dialog) return;
+  e.preventDefault();
+  dialog.querySelectorAll(".flash").forEach(f => f.remove());
+  dialog.showModal();
+  dialog.querySelector("input:not([type=hidden])")?.focus();
+});
+for (const dialog of document.querySelectorAll("dialog.modal")) {
+  // A click on the backdrop lands on the dialog itself; its content is in .modal-body.
+  dialog.addEventListener("click", e => { if (e.target === dialog) dialog.close(); });
+}
+document.addEventListener("keydown", e => { if (e.key === "Escape") hideTip(); });

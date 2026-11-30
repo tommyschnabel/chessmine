@@ -64,7 +64,7 @@ def test_account_checkboxes(client):
 def test_repeats_tabs(client):
     r = client.get("/repeats")
     assert r.status_code == 200 and "Qh5" in r.text and "2 / 2" in r.text  # won / played
-    assert ">Detected</th>" in r.text
+    assert ">Detected <button type=\"button\" class=\"info\"" in r.text
     r = client.get("/repeats?tab=spots")
     assert "Qxf6" in r.text
     assert "Nothing here" in client.get("/repeats?tab=repertoire").text
@@ -99,7 +99,7 @@ def test_patterns(client):
     r = client.get("/patterns")
     assert r.status_code == 200
     assert "By phase" in r.text and "queen" in r.text and 'class="bar"' in r.text
-    assert ">W / D / L</th>" in r.text
+    assert ">W / D / L <button" in r.text and "data-tip=\"Games won / drawn / lost\"" in r.text
 
 
 def test_game_page(client):
