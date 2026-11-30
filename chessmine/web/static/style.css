@@ -17,6 +17,7 @@ a { color: var(--accent); }
 table { width: 100%; border-collapse: collapse; background: var(--panel); border: 1px solid var(--line); }
 th, td { padding: .45rem .6rem; text-align: left; border-bottom: 1px solid var(--line); vertical-align: middle; }
 thead th { font-size: .8rem; text-transform: uppercase; letter-spacing: .04em; color: var(--muted); }
+th:has(.info) { white-space: nowrap; }  /* keep the (i) on the label's line */
 .num { text-align: right; font-variant-numeric: tabular-nums; }
 td.num { white-space: nowrap; }
 .actions { white-space: nowrap; text-align: right; }
