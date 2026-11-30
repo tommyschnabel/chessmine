@@ -52,7 +52,8 @@ def test_overview(client):
 def test_account_checkboxes(client):
     r = client.get("/?account=2")  # only the account with no games
     assert "No analyzed games match" in r.text
-    assert 'type="checkbox" name="account" value="2" checked' in r.text
+    assert 'type="checkbox" name="account" value="2" data-name="other" checked' in r.text
+    assert '<summary title="None checked means every account">other</summary>' in r.text
     r = client.get("/?account=1&account=2&color=white")
     assert "games analyzed" in r.text
     assert 'href="/repeats?account=1&amp;account=2&amp;color=white"' in r.text

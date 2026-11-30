@@ -1,11 +1,15 @@
-<form class="filters" method="get" onchange="this.requestSubmit()">
+<form class="filters" method="get" onchange="if (!event.target.closest('.dropdown')) this.requestSubmit()">
   {% for k, v in (extra_hidden or {}).items() %}<input type="hidden" name="{{ k }}" value="{{ v }}">{% endfor %}
   {% if accounts|length > 1 %}
-  <div class="group" title="None checked means every account">
+  <div class="group">
     <span>Accounts</span>
-    <div class="checks">
-      {% for a in accounts %}<label class="check"><input type="checkbox" name="account" value="{{ a.id }}" {% if a.id in f.accounts %}checked{% endif %}> {{ a.username }} <span class="muted small">{{ site_names[a.site] }}</span></label>{% endfor %}
-    </div>
+    {# Checking boxes doesn't reload the page; closing the drop-down applies them. #}
+    <details class="dropdown" data-dirty="">
+      <summary title="None checked means every account">{% for a in accounts if a.id in f.accounts %}{{ a.username }}{{ ", " if not loop.last }}{% else %}all{% endfor %}</summary>
+      <div class="menu">
+        {% for a in accounts %}<label class="check"><input type="checkbox" name="account" value="{{ a.id }}" data-name="{{ a.username }}" {% if a.id in f.accounts %}checked{% endif %}> {{ a.username }} <span class="muted small">{{ site_names[a.site] }}</span></label>{% endfor %}
+      </div>
+    </details>
   </div>
   {% endif %}
   <label>Time control
@@ -40,3 +44,18 @@
   <label class="check"><input type="checkbox" name="inacc" value="1" {% if "inaccuracy" in f.classes %}checked{% endif %}> count inaccuracies</label>
   <noscript><button type="submit">Apply</button></noscript>
 </form>
+<script>
+for (const dd of document.querySelectorAll("form.filters details.dropdown")) {
+  const summary = dd.querySelector("summary");
+  dd.addEventListener("change", () => {
+    dd.dataset.dirty = "1";
+    const names = [...dd.querySelectorAll("input:checked")].map(i => i.dataset.name);
+    summary.textContent = names.length ? names.join(", ") : "all";
+  });
+  dd.addEventListener("toggle", () => {
+    if (!dd.open && dd.dataset.dirty) dd.closest("form").requestSubmit();
+  });
+  document.addEventListener("click", e => { if (dd.open && !dd.contains(e.target)) dd.open = false; });
+  document.addEventListener("keydown", e => { if (dd.open && e.key === "Escape") dd.open = false; });
+}
+</script>
