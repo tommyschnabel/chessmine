@@ -91,15 +91,19 @@ def add_pages(
         trend = insights.trend(conn, f)
         charted = [t for t in trend if t["games"] >= MIN_MONTH_GAMES]
         repeats = [r for r in insights.repeats(conn, f, limit=50) if r["kind"] == "blunder"][:6]
-        costly = sorted(
+        ranked = sorted(
             (r for r in insights.openings(conn, f, min_games=10) if r["exit_win"] is not None
              and r["analyzed"] >= 5),
             key=lambda r: r["exit_win"],
-        )[:5]
+        )
+        # Worst from one end, best from the other; with few openings, split them so none shows twice.
+        n_worst = min(5, (len(ranked) + 1) // 2)
+        costly = ranked[:n_worst]
+        best = ranked[n_worst:][::-1][:5]
         phases = insights.breakdown(conn, f, "phase")
         return page(
             request, conn, "overview.html",
-            s=s, repeats=repeats, costly=costly, phases=phases,
+            s=s, repeats=repeats, costly=costly, best=best, phases=phases,
             accuracy_chart=charts.line_chart(
                 [(t["month"], t["accuracy"]) for t in charted], label="Accuracy by month",
                 fmt=lambda v: f"{v:.1f}%", width=460, height=200),
@@ -158,6 +162,7 @@ def add_pages(
         "games": lambda r: -r["games"],
         "score": lambda r: r["score"],
         "exit": lambda r: r["exit_win"] if r["exit_win"] is not None else 100,
+        "exit_best": lambda r: -r["exit_win"] if r["exit_win"] is not None else 100,
         "accuracy": lambda r: r["accuracy"] or 100,
         "mistakes": lambda r: -(r["bad_per_game"] or 0),
     }

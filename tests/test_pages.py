@@ -50,6 +50,28 @@ def test_overview(client):
     assert 'localStorage.setItem(STORE' in r.text  # filter bar remembers itself
 
 
+def test_overview_best_and_worst_openings(client, monkeypatch):
+    def fake(n):
+        return [{"line": f"Line {i}", "color": "white", "games": 10, "analyzed": 10, "won": 5,
+                 "drawn": 0, "lost": 5, "exit_win": 10.0 * i} for i in range(n)]
+
+    def sections(text):
+        best = text.split("come out of best")[1].split("</section>")[0]
+        worst = text.split("come out of worst")[1].split("Where it goes wrong")[0]
+        return best, worst
+
+    monkeypatch.setattr(insights, "openings", lambda conn, f, min_games: fake(12))
+    best, worst = sections(client.get("/").text)
+    assert "sort=exit_best" in client.get("/").text
+    assert best.index("Line 11") < best.index("Line 7") and "Line 6" not in best
+    assert worst.index("Line 0") < worst.index("Line 4") and "Line 5" not in worst
+    # Few openings: split between the two lists, none shown twice.
+    monkeypatch.setattr(insights, "openings", lambda conn, f, min_games: fake(3))
+    best, worst = sections(client.get("/").text)
+    assert "Line 2" in best and "Line 0" in worst and "Line 1" in worst
+    assert "Line 0" not in best and "Line 2" not in worst
+
+
 def test_account_checkboxes(client):
     r = client.get("/?account=2")  # only the account with no games
     assert "No analyzed games match" in r.text

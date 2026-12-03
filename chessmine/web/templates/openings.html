@@ -5,7 +5,7 @@
 {% include "_filters.html" %}
 <p class="muted small">Named from the lichess opening book by position. Wins / draws / losses cover every game; accuracy, mistakes and
   opening loss only analyzed ones. Opening loss: average win% you give away during the opening phase, per game.</p>
-{% macro th(key, label, cls="num", hint="") %}<th class="{{ cls }}"><a href="{{ url('/openings', sort=key) }}" {% if sort == key %}class="on"{% endif %}>{{ label }}</a>{% if hint %} {{ info(hint) }}{% endif %}</th>{% endmacro %}
+{% macro th(key, label, cls="num", hint="") %}<th class="{{ cls }}"><a href="{{ url('/openings', sort=key) }}" {% if sort in (key, key ~ "_best") %}class="on"{% endif %}>{{ label }}</a>{% if hint %} {{ info(hint) }}{% endif %}</th>{% endmacro %}
 {% if rows %}
 <div class="scroll-x"><table class="list">
   <thead><tr><th>Opening</th><th class="opt">As {{ info("The color you played") }}</th>{{ th("games", "Games") }}{{ th("score", "W / D / L", hint="Games won / drawn / lost. Sorts by score: wins count 1, draws ½") }}<th class="num opt">Analyzed {{ info("Games analyzed so far. Accuracy, mistakes and out of book count only these; games and W / D / L count every game") }}</th>{{ th("accuracy", "Accuracy", "num opt", hint="Average move accuracy (lichess's formula). 100 means every move kept the engine's evaluation") }}{{ th("mistakes", "Mistakes / game", hint="Mistakes and blunders per analyzed game, plus inaccuracies with “include inaccuracies” on") }}{{ th("exit", "Out of book", hint="Your average winning chances after your last move of the opening. Under 50% means you tend to come out of the opening worse") }}</tr></thead>

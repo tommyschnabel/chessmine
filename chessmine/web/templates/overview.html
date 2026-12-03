@@ -1,6 +1,18 @@
 {% extends "base.html" %}
 {% block title %}Overview · chessmine{% endblock %}
 {% block content %}
+{% macro opening_table(rows) %}
+    <div class="scroll-x"><table class="list">
+      <thead><tr><th>Opening</th><th class="num">Games</th><th class="num">W / D / L {{ info("Games won / drawn / lost") }}</th><th class="num">Out of book {{ info("Your average winning chances after your last opening move") }}</th></tr></thead>
+      <tbody>
+      {% for r in rows %}
+        <tr><td><a href="{{ url('/openings/line', family=r.line, color=r.color) }}">{{ r.line }}</a> <span class="muted small">as {{ r.color }}</span></td>
+          <td class="num">{{ r.games }}</td><td class="num">{{ r.won }} / {{ r.drawn }} / {{ r.lost }}</td>
+          <td class="num">{{ r.exit_win|pct }}</td></tr>
+      {% endfor %}
+      </tbody>
+    </table></div>
+{% endmacro %}
 <h1>Overview</h1>
 {% include "_filters.html" %}
 {% if not s.games %}
@@ -31,20 +43,13 @@
     <h2>Mistakes you repeat <a class="small" href="{{ url('/repeats') }}">all →</a></h2>
     {% if repeats %}{% with rows=repeats %}{% include "_repeat_rows.html" %}{% endwith %}
     {% else %}<p class="muted">No mistake repeated in 2+ games yet.</p>{% endif %}
+    <h2>Openings you come out of best <a class="small" href="{{ url('/openings', sort='exit_best') }}">all →</a></h2>
+    {% if best %}{{ opening_table(best) }}
+    {% else %}<p class="muted">Not enough games per opening yet.</p>{% endif %}
   </section>
   <section>
     <h2>Openings you come out of worst <a class="small" href="{{ url('/openings', sort='exit') }}">all →</a></h2>
-    {% if costly %}
-    <div class="scroll-x"><table class="list">
-      <thead><tr><th>Opening</th><th class="num">Games</th><th class="num">W / D / L {{ info("Games won / drawn / lost") }}</th><th class="num">Out of book {{ info("Your average winning chances after your last opening move") }}</th></tr></thead>
-      <tbody>
-      {% for r in costly %}
-        <tr><td><a href="{{ url('/openings/line', family=r.line, color=r.color) }}">{{ r.line }}</a> <span class="muted small">as {{ r.color }}</span></td>
-          <td class="num">{{ r.games }}</td><td class="num">{{ r.won }} / {{ r.drawn }} / {{ r.lost }}</td>
-          <td class="num">{{ r.exit_win|pct }}</td></tr>
-      {% endfor %}
-      </tbody>
-    </table></div>
+    {% if costly %}{{ opening_table(costly) }}
     {% else %}<p class="muted">Not enough games per opening yet.</p>{% endif %}
     <h2>Where it goes wrong <a class="small" href="{{ url('/patterns') }}">more →</a></h2>
     <div class="scroll-x"><table class="list">
