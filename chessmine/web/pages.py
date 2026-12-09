@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import calendar
 import io
 import sqlite3
 import time
@@ -29,6 +30,23 @@ FILTER_KEYS = ("account", "tc", "color", "days", "rated", "inacc", "opening")
 def move_no(ply: int) -> str:
     """Ply 4 -> '3.', ply 5 -> '3…' (the move number as written before the move)."""
     return f"{ply // 2 + 1}{'.' if ply % 2 == 0 else '…'}"
+
+
+def month_name(month: str) -> str:
+    """'2026-11' -> 'Nov 2026'."""
+    y, m = month.split("-")
+    return f"{calendar.month_abbr[int(m)]} {y}"
+
+
+def month_points(trend: list[dict], value: Callable[[dict], float | None],
+                 fmt: Callable[[float], str]) -> list[tuple[str, float | None, str]]:
+    """Chart points per month, each with a tooltip naming the month and its game count."""
+    out = []
+    for t in trend:
+        v = value(t)
+        tip = f"{month_name(t['month'])}: {fmt(v) if v is not None else '–'} · {t['games']} games"
+        out.append((t["month"], v, tip))
+    return out
 
 
 def pct(v: float | None) -> str:
@@ -105,10 +123,11 @@ def add_pages(
             request, conn, "overview.html",
             s=s, repeats=repeats, costly=costly, best=best, phases=phases,
             accuracy_chart=charts.line_chart(
-                [(t["month"], t["accuracy"]) for t in charted], label="Accuracy by month",
+                month_points(charted, lambda t: t["accuracy"], lambda v: f"{v:.1f}%"),
+                label="Accuracy by month",
                 fmt=lambda v: f"{v:.1f}%", width=460, height=200),
             mistakes_chart=charts.line_chart(
-                [(t["month"], t["bad_per_game"]) for t in charted], y_min=0,
+                month_points(charted, lambda t: t["bad_per_game"], lambda v: f"{v:.2f}"), y_min=0,
                 label="Mistakes per game by month", fmt=lambda v: f"{v:.2f}",
                 width=460, height=200),
             trend=trend,
@@ -223,13 +242,14 @@ def add_pages(
             request, conn, "patterns.html", sections=sections, trend=trend,
             min_month_games=MIN_MONTH_GAMES,
             accuracy_chart=charts.line_chart(
-                [(t["month"], t["accuracy"]) for t in charted], label="Accuracy by month",
+                month_points(charted, lambda t: t["accuracy"], lambda v: f"{v:.1f}%"),
+                label="Accuracy by month",
                 fmt=lambda v: f"{v:.1f}%"),
             mistakes_chart=charts.line_chart(
-                [(t["month"], t["bad_per_game"]) for t in charted], y_min=0,
+                month_points(charted, lambda t: t["bad_per_game"], lambda v: f"{v:.2f}"), y_min=0,
                 label="Mistakes per game by month", fmt=lambda v: f"{v:.2f}"),
             score_chart=charts.line_chart(
-                [(t["month"], 100 * t["score"]) for t in charted], y_min=0, y_max=100,
+                month_points(charted, lambda t: 100 * t["score"], lambda v: f"{v:.0f}%"), y_min=0, y_max=100,
                 reference=50, label="Score by month", fmt=lambda v: f"{v:.0f}%"),
         )
 

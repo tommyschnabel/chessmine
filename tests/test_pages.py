@@ -7,7 +7,7 @@ from chessmine import analysis, db, insights, openings
 from chessmine.config import Account, load
 from chessmine.web.app import create_app
 from chessmine.web.charts import bar_chart, line_chart
-from chessmine.web.pages import move_no
+from chessmine.web.pages import month_points, move_no
 from chessmine.web.sync import SyncRunner
 
 from .test_analysis import HANG_QUEEN, SHARED_OPENING, MaterialEvaluator, make_game
@@ -138,7 +138,11 @@ def test_game_page(client):
 def test_chart_helpers():
     assert "Not enough data" in line_chart([("a", 1)])
     svg = line_chart([("2025-01", 80.0), ("2025-02", None), ("2025-03", 90.0)])
-    assert svg.count('class="dot"') == 2 and "2025-03: 90.0" in svg
+    assert svg.count('class="dot"') == 2 and 'data-tip="2025-03: 90.0"' in svg
+    svg = line_chart(month_points(
+        [{"month": "2025-01", "games": 7, "a": 80.0}, {"month": "2025-02", "games": 9, "a": 90.0}],
+        lambda t: t["a"], lambda v: f"{v:.1f}%"))
+    assert 'data-tip="Feb 2025: 90.0% · 9 games"' in svg and "<title>" not in svg
     svg = bar_chart([("pawn", 10.0, "10 per 100"), ("queen", 20.0, "<b>")])
     assert svg.count('class="bar"') == 2 and "&lt;b&gt;" in svg
     assert (move_no(0), move_no(5)) == ("1.", "3…")

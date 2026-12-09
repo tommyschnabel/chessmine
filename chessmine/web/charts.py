@@ -22,7 +22,7 @@ def _num(v: float) -> str:
 
 
 def line_chart(
-    points: Sequence[tuple[str, float | None]],
+    points: Sequence[tuple[str, float | None] | tuple[str, float | None, str]],
     *,
     fmt: Fmt = _num,
     y_min: float | None = None,
@@ -32,12 +32,16 @@ def line_chart(
     height: int = 180,
     label: str = "",
 ) -> Markup:
-    """x labels (categorical, evenly spaced) against one value each."""
-    pts = [(x, y) for x, y in points if y is not None]
+    """x labels (categorical, evenly spaced) against one value each.
+
+    A point may carry a third item: its tooltip text (default "x: value").
+    """
+    pts = [(p[0], p[1], p[2] if len(p) > 2 else f"{p[0]}: {fmt(p[1])}")
+           for p in points if p[1] is not None]
     if len(pts) < 2:
         return Markup('<p class="muted small">Not enough data for a chart yet.</p>')
     left, right, top, bottom = 44, 12, 12, 26
-    ys = [y for _, y in pts]
+    ys = [y for _, y, _ in pts]
     lo = min(ys) if y_min is None else y_min
     hi = max(ys) if y_max is None else y_max
     if hi - lo < 1e-9:
@@ -77,13 +81,14 @@ def line_chart(
         # (class "alt"), where the text is relatively bigger.
         cls = "tick alt" if n % 2 else "tick"
         parts.append(f'<text class="{cls}" x="{sx(i):.1f}" y="{height - 6}" text-anchor="middle">{escape(pts[i][0])}</text>')
-    path = " ".join(f"{'M' if i == 0 else 'L'}{sx(i):.1f},{sy(y):.1f}" for i, (_, y) in enumerate(pts))
+    path = " ".join(f"{'M' if i == 0 else 'L'}{sx(i):.1f},{sy(y):.1f}" for i, (_, y, _) in enumerate(pts))
     parts.append(f'<path class="series" d="{path}"/>')
-    for i, (x, y) in enumerate(pts):
+    for i, (_, y, tip) in enumerate(pts):
+        # data-tip: the page's own tooltip (ui.js), which also opens on tap and focus.
         parts.append(
-            f'<g class="pt"><circle class="hit" cx="{sx(i):.1f}" cy="{sy(y):.1f}" r="{max(step / 2, 8):.1f}"/>'
-            f'<circle class="dot" cx="{sx(i):.1f}" cy="{sy(y):.1f}" r="4"/>'
-            f"<title>{escape(x)}: {escape(fmt(y))}</title></g>"
+            f'<g class="pt" tabindex="0" data-tip="{escape(tip)}" aria-label="{escape(tip)}">'
+            f'<circle class="hit" cx="{sx(i):.1f}" cy="{sy(y):.1f}" r="{max(step / 2, 8):.1f}"/>'
+            f'<circle class="dot" cx="{sx(i):.1f}" cy="{sy(y):.1f}" r="4"/></g>'
         )
     parts.append("</svg>")
     return Markup("".join(parts))

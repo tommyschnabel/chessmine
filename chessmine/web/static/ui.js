@@ -1,5 +1,5 @@
 // Tooltips: hover, focus or tap anything with a data-tip (the column (i)
-// buttons, the sync indicator) to read it.
+// buttons, the sync indicator, chart points) to read it.
 // One fixed-position tooltip, so tables that scroll sideways don't clip it.
 const tip = document.createElement("div");
 tip.className = "tip";
@@ -12,7 +12,9 @@ function showTip(el) {
   shown = el;
   tip.textContent = el.dataset.tip;
   tip.hidden = false;
-  const r = el.getBoundingClientRect(), t = tip.getBoundingClientRect();
+  // A chart point's hit area is much bigger than its dot: place the tip by the dot.
+  const anchor = el.querySelector(".dot") || el;
+  const r = anchor.getBoundingClientRect(), t = tip.getBoundingClientRect();
   const left = Math.min(Math.max(8, r.left + r.width / 2 - t.width / 2), innerWidth - t.width - 8);
   let top = r.bottom + 6;
   if (top + t.height > innerHeight - 8) top = r.top - t.height - 6;
