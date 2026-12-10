@@ -185,6 +185,7 @@ def board_svg(
     played: str | None = None,
     best: str | None = None,
     played_is_bad: bool = True,
+    lastmove: chess.Move | None = None,
     size: int = 400,
 ) -> Markup:
     """The position with your move and the engine's best as arrows."""
@@ -197,6 +198,6 @@ def board_svg(
         arrows.append(chess.svg.Arrow(m.from_square, m.to_square,
                                       color=PLAYED if played_is_bad else NEUTRAL))
     return Markup(chess.svg.board(
-        board, orientation=orientation, arrows=arrows, size=size, coordinates=True,
+        board, orientation=orientation, arrows=arrows, size=size, coordinates=True, lastmove=lastmove,
         colors={"square light": "#e8dcc4", "square dark": "#a7835a"},
     ))

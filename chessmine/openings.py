@@ -42,18 +42,44 @@ class Opening:
 
 
 @cache
+def entries() -> list[dict[str, str]]:
+    """Every book row (eco, name, pgn), in file order."""
+    rows: list[dict[str, str]] = []
+    for path in sorted(DIR.glob("*.tsv")):
+        with path.open(encoding="utf-8") as f:
+            rows.extend(csv.DictReader(f, delimiter="\t"))
+    return rows
+
+
+def _moves(pgn: str) -> list[chess.Move]:
+    return list(chess.pgn.read_game(io.StringIO(pgn)).mainline_moves())
+
+
+@cache
 def book() -> dict[str, tuple[str, str]]:
     """fen_key -> (eco, name) for every named position."""
     table: dict[str, tuple[str, str]] = {}
-    for path in sorted(DIR.glob("*.tsv")):
-        with path.open(encoding="utf-8") as f:
-            for row in csv.DictReader(f, delimiter="\t"):
-                game = chess.pgn.read_game(io.StringIO(row["pgn"]))
-                board = game.end().board()
-                # Longer names in the TSVs are more specific; keep the first
-                # one seen for a position, which is the canonical entry.
-                table.setdefault(fen_key(board), (row["eco"], row["name"]))
+    for row in entries():
+        board = chess.Board()
+        for move in _moves(row["pgn"]):
+            board.push(move)
+        # Longer names in the TSVs are more specific; keep the first
+        # one seen for a position, which is the canonical entry.
+        table.setdefault(fen_key(board), (row["eco"], row["name"]))
     return table
+
+
+@cache
+def example(line: str) -> dict | None:
+    """A book line to show for an opening name or family: its eco, name, pgn
+    and moves. The shortest entry named exactly that, else the shortest
+    variation of it ('Sicilian Defense' -> 1. e4 c5)."""
+    exact = [r for r in entries() if r["name"] == line]
+    rows = exact or [r for r in entries() if r["name"].startswith(line + ":")]
+    if not rows:
+        return None
+    row = min(rows, key=lambda r: len(_moves(r["pgn"])))
+    return {**row, "moves": _moves(row["pgn"])}
 
 
 def identify(moves: list[chess.Move]) -> Opening | None:

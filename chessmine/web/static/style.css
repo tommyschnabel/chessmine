@@ -97,6 +97,17 @@ th a { color: inherit; text-decoration: none; }
 @media (max-width: 1100px) { .board-layout { grid-template-columns: minmax(0, 360px) minmax(0, 1fr); } }
 @media (max-width: 760px) { .board-layout { grid-template-columns: 1fr; } }
 .board svg { width: 100%; height: auto; display: block; }
+button.expand { padding: 0 .3em; border: 0; background: none; color: var(--muted); font-size: .9em;
+  transition: transform .15s; }
+button.expand:hover, button.expand:focus-visible { color: var(--accent); }
+button.expand[aria-expanded="true"] { transform: rotate(90deg); }
+tr.expand-row > td { background: color-mix(in srgb, var(--accent) 5%, transparent); }
+/* Sticky and no wider than the screen, so it stays in view in tables that scroll sideways. */
+.opening-example { display: flex; flex-wrap: wrap; gap: 1rem; align-items: flex-start; padding: .4rem 0;
+  position: sticky; left: .4rem; max-width: calc(100vw - 3rem); }
+.opening-example .board.mini { width: 220px; max-width: 100%; flex: none; }
+.opening-example > div:last-child { flex: 1 1 12rem; min-width: 0; }
+.opening-example .moves { font-family: ui-monospace, monospace; margin: .4rem 0; }
 .key { display: inline-block; width: 1.2rem; height: .35rem; border-radius: 2px; vertical-align: middle; }
 .bad-arrow { background: #d64545; } .best-arrow { background: #2e9e5b; }
 .stepper { display: flex; gap: .8rem; justify-content: center; align-items: center; margin: .4rem 0; }

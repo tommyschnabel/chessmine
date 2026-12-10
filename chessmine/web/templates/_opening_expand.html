@@ -1,0 +1,9 @@
+{# An opening row's expand button, and the hidden row its book board loads into. #}
+{% macro toggle(id, r) -%}
+<button type="button" class="expand" aria-expanded="false" aria-controls="{{ id }}" title="Show the opening's position"
+  data-expand="{{ id }}" hx-get="{{ url('/openings/board', line=r.line, color=r.color) }}"
+  hx-target="#{{ id }} > td" hx-trigger="click once">▸</button>
+{%- endmacro %}
+{% macro detail(id, cols) -%}
+<tr id="{{ id }}" class="expand-row" hidden><td colspan="{{ cols }}"><p class="muted small">Loading…</p></td></tr>
+{%- endmacro %}

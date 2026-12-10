@@ -1,6 +1,7 @@
 {% extends "base.html" %}
 {% block title %}Openings · chessmine{% endblock %}
 {% block content %}
+{% import "_opening_expand.html" as ox with context %}
 <h1>Openings</h1>
 {% include "_filters.html" %}
 <p class="muted small">Named from the lichess opening book by position. Wins / draws / losses cover every game; accuracy, mistakes and
@@ -11,8 +12,8 @@
   <thead><tr><th>Opening</th><th class="opt">As {{ info("The color you played") }}</th>{{ th("games", "Games") }}{{ th("score", "W / D / L", hint="Games won / drawn / lost. Sorts by score: wins count 1, draws ½") }}<th class="num opt">Analyzed {{ info("Games analyzed so far. Accuracy, mistakes and out of book count only these; games and W / D / L count every game") }}</th>{{ th("accuracy", "Accuracy", "num opt", hint="Average move accuracy (lichess's formula). 100 means every move kept the engine's evaluation") }}{{ th("mistakes", "Mistakes / game", hint="Mistakes and blunders per analyzed game, plus inaccuracies with “include inaccuracies” on") }}{{ th("exit", "Out of book", hint="Your average winning chances after your last move of the opening. Under 50% means you tend to come out of the opening worse") }}</tr></thead>
   <tbody>
   {% for r in rows %}
-    <tr class="clickable" onclick="location='{{ url('/openings/line', family=r.line, color=r.color) }}'">
-      <td><a href="{{ url('/openings/line', family=r.line, color=r.color) }}">{{ r.line }}</a> <span class="muted small">{{ r.eco }}</span><span class="sm-only muted small">as {{ r.color }}</span></td>
+    <tr class="clickable" onclick="if (!event.target.closest('button, a')) location='{{ url('/openings/line', family=r.line, color=r.color) }}'">
+      <td>{{ ox.toggle('op-' ~ loop.index, r) }} <a href="{{ url('/openings/line', family=r.line, color=r.color) }}">{{ r.line }}</a> <span class="muted small">{{ r.eco }}</span><span class="sm-only muted small">as {{ r.color }}</span></td>
       <td class="opt">{{ r.color }}</td>
       <td class="num">{{ r.games }}</td>
       <td class="num">{{ r.won }} / {{ r.drawn }} / {{ r.lost }}</td>
@@ -21,6 +22,7 @@
       <td class="num">{{ "%.2f"|format(r.bad_per_game) if r.bad_per_game is not none else "–" }}</td>
       <td class="num {{ 'bad' if r.exit_win is not none and r.exit_win < 45 else '' }}">{{ r.exit_win|pct }}</td>
     </tr>
+    {{ ox.detail('op-' ~ loop.index, 8) }}
   {% endfor %}
   </tbody>
 </table></div>

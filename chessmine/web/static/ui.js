@@ -57,3 +57,13 @@ for (const dialog of document.querySelectorAll("dialog.modal")) {
   dialog.addEventListener("click", e => { if (e.target === dialog) dialog.close(); });
 }
 document.addEventListener("keydown", e => { if (e.key === "Escape") hideTip(); });
+
+// Expandable table rows: a button with data-expand="<row id>" shows or hides
+// that row (htmx fills it on the first click).
+document.addEventListener("click", e => {
+  const btn = e.target instanceof Element ? e.target.closest("[data-expand]") : null;
+  const row = btn && document.getElementById(btn.dataset.expand);
+  if (!row) return;
+  row.hidden = !row.hidden;
+  btn.setAttribute("aria-expanded", String(!row.hidden));
+});

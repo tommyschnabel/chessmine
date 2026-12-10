@@ -15,7 +15,7 @@ from fastapi import Depends, FastAPI, HTTPException, Request
 from fastapi.responses import HTMLResponse
 from fastapi.templating import Jinja2Templates
 
-from .. import analysis, db, insights
+from .. import analysis, db, insights, openings
 from ..features import PIECE_NAMES
 from . import charts
 
@@ -192,6 +192,20 @@ def add_pages(
         rows = insights.openings(conn, f, min_games=3)
         rows.sort(key=SORTS.get(sort, SORTS["games"]))
         return page(request, conn, "openings.html", rows=rows, sort=sort)
+
+    @app.get("/openings/board", response_class=HTMLResponse)
+    def opening_board(request: Request, line: str, color: str = "white", conn=Depends(get_conn)):
+        """Fragment for an expanded opening row: the book position of the line."""
+        ex = openings.example(line)
+        svg = None
+        if ex:
+            board = chess.Board()
+            for m in ex["moves"]:
+                board.push(m)
+            svg = charts.board_svg(board, orientation=color != "black",
+                                   lastmove=ex["moves"][-1] if ex["moves"] else None, size=260)
+        return page(request, conn, "_opening_board.html", ex=ex, board=svg, line=line,
+                    color=color if color in ("white", "black") else "white")
 
     @app.get("/openings/line", response_class=HTMLResponse)
     def opening_line(request: Request, family: str, color: str, conn=Depends(get_conn)):

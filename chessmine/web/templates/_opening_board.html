@@ -1,0 +1,11 @@
+{% if ex %}
+<div class="opening-example">
+  <div class="board mini">{{ board }}</div>
+  <div>
+    <div><strong>{{ ex.name }}</strong> <span class="muted small">{{ ex.eco }}</span></div>
+    <p class="moves">{{ ex.pgn }}</p>
+    <p class="muted small">The book position{% if ex.name != line %} of its shortest named line{% endif %}, from {{ color }}'s side.</p>
+    <a class="small" href="{{ url('/openings/line', family=line, color=color) }}">Your games in this opening →</a>
+  </div>
+</div>
+{% else %}<p class="muted small">No book position found for {{ line }}.</p>{% endif %}

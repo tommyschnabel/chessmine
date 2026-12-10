@@ -117,6 +117,21 @@ def test_openings_pages(client):
     assert client.get("/openings/line?family=x&color=red").status_code == 400
 
 
+def test_opening_board(client):
+    assert openings.example("Sicilian Defense")["pgn"] == "1. e4 c5"
+    assert openings.example("Sicilian Defense: Najdorf Variation")["name"].endswith("Najdorf Variation")
+    assert openings.example("Nonexistent Opening") is None
+    # Each opening row can expand to its book position, loaded on first click.
+    r = client.get("/openings")
+    assert 'data-expand="op-1"' in r.text and 'id="op-1" class="expand-row" hidden' in r.text
+    assert "/openings/board?line=King" in r.text
+    r = client.get("/openings/board", params={"line": "Sicilian Defense", "color": "black"})
+    assert r.status_code == 200 and "<svg" in r.text and "1. e4 c5" in r.text
+    assert "from black's side" in r.text
+    r = client.get("/openings/board", params={"line": "Nonexistent Opening"})
+    assert "No book position" in r.text and "<svg" not in r.text
+
+
 def test_patterns(client):
     r = client.get("/patterns")
     assert r.status_code == 200
