@@ -38,6 +38,9 @@ ENV CHESS_DB_PATH=/data/chess.db \
 VOLUME /data
 EXPOSE 8000
 
+# Unprivileged; /data must be writable by uid 1000.
+USER 1000:1000
+
 # Worker: `ingest` then `analyze`. Web UI: `web --host 0.0.0.0 --port 8000`.
 ENTRYPOINT ["python", "-m", "chessmine"]
 CMD ["serve"]
